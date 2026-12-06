@@ -130,14 +130,15 @@ const suggestedIds = (dlg: HTMLElement) =>
 const resultButton = (dlg: HTMLElement, id: number) => results(dlg).querySelector(`[data-result="${id}"]`) as HTMLButtonElement;
 
 describe("PlanPage picker: opening", () => {
-  it("every row of every day has an add button named after the meal and date, except a not-cooking row", async () => {
+  // Rewritten by feature 11 (docs/milestones/01-meal-planner/11-not-cooking.md): a not-cooking row has its add button too.
+  it("every row of every day has an add button named after the meal and date, a not-cooking row too", async () => {
     stubBackend({ slots: [slot(TODAY, "vacsora", [], true)] });
     renderPlan();
     await loaded();
     expect(within(row(MA, "Ebéd")).getByRole("button", { name: "Ebéd, márc. 6.: étel hozzáadása" })).toBeInTheDocument();
     expect(within(row(HOLNAP, "Reggeli")).getByRole("button", { name: "Reggeli, márc. 7.: étel hozzáadása" })).toBeInTheDocument();
-    expect(within(row(MA, "Vacsora")).queryByRole("button")).toBeNull();
-    expect(within(screen.getByTestId("plan-days")).getAllByRole("button", { name: /étel hozzáadása$/ })).toHaveLength(24);
+    expect(within(row(MA, "Vacsora")).getByRole("button", { name: "Vacsora, márc. 6.: étel hozzáadása" })).toBeInTheDocument();
+    expect(within(screen.getByTestId("plan-days")).getAllByRole("button", { name: /étel hozzáadása$/ })).toHaveLength(25);
   });
 
   it("opens a dialog titled with the day and meal, with search, and closes it with Bezárás or Escape without saving", async () => {

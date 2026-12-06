@@ -11,6 +11,7 @@ const HISTORY_DAYS = 60;
 const slotKey = (date: string, meal: string) => `${date}|${meal}`;
 const itemClass = "flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm text-gray-900 enabled:hover:bg-green-50 disabled:text-gray-500";
 const newDishClass = itemClass.replace("text-gray-900", "text-green-700");
+const footClass = "mt-1.5 block min-h-10 w-full border-t border-gray-200 px-2 pb-1 pt-2.5 text-left text-sm text-gray-500 hover:text-gray-900";
 const headClass = "mx-1.5 mb-1 mt-2 flex items-center text-[11px] uppercase tracking-wide text-gray-500";
 
 // The slot's plan around the target date: the history response with cached (freshest) slots swapped in.
@@ -29,6 +30,8 @@ export function DishPicker({
   cachedSlots,
   onChoose,
   onCreate,
+  notCookingLabel,
+  onNotCooking,
 }: {
   date: string;
   meal: SettingItem;
@@ -36,6 +39,8 @@ export function DishPicker({
   cachedSlots: Map<string, PlanSlot>;
   onChoose: (dishId: number) => void;
   onCreate: (title: string) => void;
+  notCookingLabel: string;
+  onNotCooking: (on: boolean) => void;
 }) {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
@@ -65,6 +70,7 @@ export function DishPicker({
     () => new Set(cachedSlots.get(slotKey(date, meal.id))?.entries.filter((e) => !e.leftover).map((e) => e.dish)),
     [cachedSlots, date, meal.id],
   );
+  const notCooking = !!cachedSlots.get(slotKey(date, meal.id))?.not_cooking;
   const { fit, rest } = useMemo(() => matchDishes(dishes, query, meal.id), [dishes, query, meal.id]);
   const newTitle = useMemo(() => newDishTitle(dishes, query), [dishes, query]);
   const searching = query.trim() !== "";
@@ -145,6 +151,15 @@ export function DishPicker({
           </button>
         )}
       </div>
+      {notCooking ? (
+        <button type="button" data-cooking onClick={() => onNotCooking(false)} className={footClass}>
+          Mégis tervezek ide
+        </button>
+      ) : (
+        <button type="button" data-not-cooking onClick={() => onNotCooking(true)} className={footClass}>
+          {`${notCookingLabel} ekkor`} <span className="text-gray-400">(házon kívül, maradék…)</span>
+        </button>
+      )}
     </>
   );
 }

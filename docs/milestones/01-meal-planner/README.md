@@ -136,7 +136,7 @@ Depends on: 2, 9.
 
 ## 11. Not cooking
 
-Status: todo
+Status: done
 
 Mark and unmark a slot as not cooking, labelled "Nem főzök" with one team member and "Nem főzünk" with more.
 

@@ -1,8 +1,9 @@
 // Spec: docs/milestones/01-meal-planner/09-dish-picker-add-and-remove.md
 // newDishTitle / newDishBody: docs/milestones/01-meal-planner/10-new-dish-from-the-picker.md
+// notCookingLabel / notCookingSlot: docs/milestones/01-meal-planner/11-not-cooking.md
 import { describe, expect, it } from "vitest";
 import type { PlanEntry, PlanSlot } from "../api/types";
-import { DEFAULT_SERVINGS, matchDishes, newDishBody, newDishTitle, normalizeTitle, withPlacement, withoutPlacement } from "./picker";
+import { DEFAULT_SERVINGS, matchDishes, newDishBody, newDishTitle, normalizeTitle, notCookingLabel, notCookingSlot, withPlacement, withoutPlacement } from "./picker";
 
 const dish = (id: number, title: string, meals: string[] = []) => ({ id, title, meals });
 const DISHES = [
@@ -116,5 +117,21 @@ describe("newDishBody", () => {
       meals: [],
       side: "none",
     });
+  });
+});
+
+describe("notCookingLabel", () => {
+  it("is singular for a team of one and plural for two or more", () => {
+    expect(notCookingLabel(1)).toBe("Nem főzök");
+    expect(notCookingLabel(2)).toBe("Nem főzünk");
+    expect(notCookingLabel(5)).toBe("Nem főzünk");
+  });
+});
+
+describe("notCookingSlot", () => {
+  it("marks a slot not cooking with no entries, or empties it, as a fresh object each time", () => {
+    expect(notCookingSlot(true)).toEqual({ not_cooking: true, entries: [] });
+    expect(notCookingSlot(false)).toEqual({ not_cooking: false, entries: [] });
+    expect(notCookingSlot(true)).not.toBe(notCookingSlot(true));
   });
 });

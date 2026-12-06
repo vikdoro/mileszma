@@ -51,3 +51,12 @@ export function newDishTitle(dishes: PickerDish[], query: string): string | null
 export function newDishBody(title: string): RecipeIn {
   return { title, servings: DEFAULT_SERVINGS, steps: [], notes: "", ingredients: [], meals: [], side: "none" };
 }
+
+// Feature 11: docs/milestones/01-meal-planner/11-not-cooking.md
+export function notCookingLabel(teamSize: number): string {
+  return teamSize >= 2 ? "Nem főzünk" : "Nem főzök";
+}
+
+export function notCookingSlot(on: boolean): PlanSlotIn {
+  return { not_cooking: on, entries: [] };
+}

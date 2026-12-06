@@ -6,7 +6,7 @@ import { Sheet } from "../components/plan/Sheet";
 import type { PlanEntry, PlanSlot, PlanSlotIn, Recipe, RecipeSummary, SettingItem } from "../api/types";
 import { PRESETS, dayInfo, defaultRange, fromToday, rangeDays, rangeLength, todayIso, withEnd, withPreset, withStart } from "../lib/dates";
 import type { DateRange } from "../lib/dates";
-import { newDishBody, withPlacement, withoutPlacement } from "../lib/picker";
+import { newDishBody, notCookingLabel, notCookingSlot, withPlacement, withoutPlacement } from "../lib/picker";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const LOAD_ERROR = "A tervet nem sikerült betölteni.";
@@ -181,23 +181,21 @@ function DayCard({
             <span className={`w-[74px] flex-none break-words pt-1 text-[13px] ${empty ? "text-gray-400" : "text-gray-500"}`}>{meal.name}</span>
             <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
               {slot?.not_cooking ? (
-                <span className="pt-0.5 italic text-gray-400">{team.length >= 2 ? "Nem főzünk" : "Nem főzök"}</span>
+                <span className="pt-0.5 italic text-gray-400">{notCookingLabel(team.length)}</span>
               ) : (
                 slot?.entries.map((entry, i) => <EntryChip key={i} entry={entry} dishes={dishes} team={team} disabled={busy} onOpen={(d) => onOpenEntry(date, meal, d)} />,
                 )
               )}
             </div>
-            {!slot?.not_cooking && (
-              <button
-                type="button"
-                aria-label={`${meal.name}, ${info.monthDay}: étel hozzáadása`}
-                disabled={busy}
-                onClick={() => onAdd(date, meal)}
-                className="h-8 w-8 flex-none rounded-full text-lg leading-none text-green-700 hover:bg-green-50 focus-visible:bg-green-50 disabled:opacity-40 sm:text-gray-400 sm:hover:text-green-700 sm:focus-visible:text-green-700 sm:group-hover:bg-green-50 sm:group-hover:text-green-700"
-              >
-                +
-              </button>
-            )}
+            <button
+              type="button"
+              aria-label={`${meal.name}, ${info.monthDay}: étel hozzáadása`}
+              disabled={busy}
+              onClick={() => onAdd(date, meal)}
+              className="h-8 w-8 flex-none rounded-full text-lg leading-none text-green-700 hover:bg-green-50 focus-visible:bg-green-50 disabled:opacity-40 sm:text-gray-400 sm:hover:text-green-700 sm:focus-visible:text-green-700 sm:group-hover:bg-green-50 sm:group-hover:text-green-700"
+            >
+              +
+            </button>
           </div>
         );
       })}
@@ -306,6 +304,10 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
     setSheet(null);
     void save(sh.date, sh.meal.id, withoutPlacement(slots.get(slotKey(sh.date, sh.meal.id)), dish));
   };
+  const setNotCooking = (sh: Sheet, on: boolean) => {
+    setSheet(null);
+    void save(sh.date, sh.meal.id, notCookingSlot(on));
+  };
   const create = async (sh: Sheet, title: string) => {
     const key = slotKey(sh.date, sh.meal.id);
     setSheet(null);
@@ -376,6 +378,8 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
               cachedSlots={slots}
               onChoose={(dish) => choose(sheet, dish)}
               onCreate={(title) => void create(sheet, title)}
+              notCookingLabel={notCookingLabel(team.length)}
+              onNotCooking={(on) => setNotCooking(sheet, on)}
             />
           ) : (
             <DishPanel dishId={sheet.dish} dishes={dishes} onRemove={() => remove(sheet, sheet.dish)} />
