@@ -6,7 +6,7 @@ import { Sheet } from "../components/plan/Sheet";
 import type { PlanEntry, PlanSlot, PlanSlotIn, Recipe, RecipeSummary, SettingItem } from "../api/types";
 import { PRESETS, dayInfo, defaultRange, fromToday, rangeDays, rangeLength, todayIso, withEnd, withPreset, withStart } from "../lib/dates";
 import type { DateRange } from "../lib/dates";
-import { leftoversLabel, newDishBody, notCookingLabel, notCookingSlot, withLeftover, withPlacement, withoutLeftover, withoutPlacement } from "../lib/picker";
+import { leftoversLabel, newDishBody, notCookingLabel, notCookingSlot, placementNote, withCook, withLeftover, withPlacement, withServings, withoutLeftover, withoutPlacement } from "../lib/picker";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const LOAD_ERROR = "A tervet nem sikerült betölteni.";
@@ -122,8 +122,7 @@ function EntryChip({
     );
   }
 
-  const cook = entry.cook === null ? undefined : team.find((m) => m.id === entry.cook)?.name;
-  const small = [entry.servings === null ? null : `${entry.servings} adag`, cook ?? null].filter(Boolean).join(" · ");
+  const small = placementNote(entry, entry.dish === null ? undefined : dishes.get(entry.dish)?.servings, team);
   return (
     <button
       type="button"
@@ -318,6 +317,13 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
     setSheet(null);
     void save(sh.date, sh.meal.id, withoutPlacement(slots.get(slotKey(sh.date, sh.meal.id)), dish));
   };
+  const setServings = (sh: Sheet, dish: number, n: number | null) => {
+    const d = dishes?.get(dish);
+    if (!d) return;
+    void save(sh.date, sh.meal.id, withServings(slots.get(slotKey(sh.date, sh.meal.id)), dish, n, d.servings));
+  };
+  const setCook = (sh: Sheet, dish: number, cook: string) =>
+    void save(sh.date, sh.meal.id, withCook(slots.get(slotKey(sh.date, sh.meal.id)), dish, cook, team![0].id));
   const addLeftover = (sh: Sheet, dish: number | null) => {
     setSheet(null);
     void save(sh.date, sh.meal.id, withLeftover(slots.get(slotKey(sh.date, sh.meal.id)), dish));
@@ -410,7 +416,16 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
           ) : sheet.kind === "leftover" ? (
             <LeftoverPanel title={leftoverText(sheet.dish, dishes)} onRemove={() => removeLeftover(sheet, sheet.dish)} />
           ) : (
-            <DishPanel dishId={sheet.dish} dishes={dishes} onRemove={() => remove(sheet, sheet.dish)} />
+            <DishPanel
+              dishId={sheet.dish}
+              dishes={dishes}
+              entry={slots.get(slotKey(sheet.date, sheet.meal.id))?.entries.find((e) => !e.leftover && e.dish === sheet.dish)}
+              team={team}
+              busy={saving.has(slotKey(sheet.date, sheet.meal.id))}
+              onServings={(n) => setServings(sheet, sheet.dish, n)}
+              onCook={(c) => setCook(sheet, sheet.dish, c)}
+              onRemove={() => remove(sheet, sheet.dish)}
+            />
           )}
         </Sheet>
       )}

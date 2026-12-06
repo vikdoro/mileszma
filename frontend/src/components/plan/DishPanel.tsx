@@ -1,5 +1,82 @@
 import { Link } from "react-router-dom";
-import type { RecipeSummary } from "../../api/types";
+import type { PlanEntry, RecipeSummary, SettingItem } from "../../api/types";
+import { SERVINGS_MAX, stepServings } from "../../lib/picker";
+
+const STEP_BUTTON = "h-10 w-10 text-lg hover:bg-green-50 disabled:opacity-40";
+
+function ServingsStepper({
+  entry,
+  dish,
+  busy,
+  onServings,
+}: {
+  entry: PlanEntry;
+  dish: RecipeSummary;
+  busy: boolean;
+  onServings: (servings: number | null) => void;
+}) {
+  const n = entry.servings ?? dish.servings;
+  const override = entry.servings !== null && entry.servings !== dish.servings;
+  return (
+    <>
+      <div className="mt-3 flex items-center gap-2">
+        <span className="text-sm text-gray-800">Adag</span>
+        <div role="group" aria-label="Adag" className="ml-auto inline-flex items-center overflow-hidden rounded-lg border border-gray-300">
+          <button type="button" aria-label="Kevesebb" disabled={busy || n <= 1} onClick={() => onServings(stepServings(n, -1))} className={STEP_BUTTON}>
+            −
+          </button>
+          <span data-servings className="min-w-8 text-center font-semibold">
+            {n}
+          </span>
+          <button type="button" aria-label="Több" disabled={busy || n >= SERVINGS_MAX} onClick={() => onServings(stepServings(n, 1))} className={STEP_BUTTON}>
+            +
+          </button>
+        </div>
+      </div>
+      <p className="mt-1 text-xs text-gray-500">
+        {override ? (
+          <>
+            {`Csak erre az alkalomra. Az ételnél mentett adag: ${dish.servings}. `}
+            <button type="button" disabled={busy} onClick={() => onServings(null)} className="text-green-700 underline disabled:opacity-40">
+              Visszaállítás
+            </button>
+          </>
+        ) : (
+          "Az ételnél mentett alapértelmezett adag."
+        )}
+      </p>
+    </>
+  );
+}
+
+function CookChoice({ entry, team, busy, onCook }: { entry: PlanEntry; team: SettingItem[]; busy: boolean; onCook: (cook: string) => void }) {
+  const selectedId = entry.cook !== null && team.some((m) => m.id === entry.cook) ? entry.cook : team[0].id;
+  return (
+    <>
+      <p className="mt-3 text-sm text-gray-800">Ki főzi?</p>
+      <div role="group" aria-label="Ki főzi?" className="mt-1 flex flex-wrap gap-1.5">
+        {team.map((person) => {
+          const selected = person.id === selectedId;
+          return (
+            <button
+              key={person.id}
+              type="button"
+              data-cook={person.id}
+              aria-pressed={selected}
+              disabled={busy}
+              onClick={() => !selected && onCook(person.id)}
+              className={`min-h-10 rounded-full border px-3 py-1.5 text-sm font-medium disabled:opacity-60 ${
+                selected ? "border-green-700 bg-green-700 text-white" : "border-gray-300 bg-white text-gray-800 hover:bg-gray-50"
+              }`}
+            >
+              {person.name}
+            </button>
+          );
+        })}
+      </div>
+    </>
+  );
+}
 
 function RemoveButton({ onRemove }: { onRemove: () => void }) {
   return (
@@ -25,10 +102,20 @@ export function LeftoverPanel({ title, onRemove }: { title: string; onRemove: ()
 export function DishPanel({
   dishId,
   dishes,
+  entry,
+  team,
+  busy,
+  onServings,
+  onCook,
   onRemove,
 }: {
   dishId: number;
   dishes: Map<number, RecipeSummary>;
+  entry: PlanEntry | undefined;
+  team: SettingItem[];
+  busy: boolean;
+  onServings: (servings: number | null) => void;
+  onCook: (cook: string) => void;
   onRemove: () => void;
 }) {
   const dish = dishes.get(dishId);
@@ -39,6 +126,12 @@ export function DishPanel({
         <Link to={`/etelek/${dish.id}`} className="mt-1 inline-block py-1 text-sm text-green-700 underline">
           Étel szerkesztése
         </Link>
+      )}
+      {dish && entry && (
+        <>
+          <ServingsStepper entry={entry} dish={dish} busy={busy} onServings={onServings} />
+          {team.length >= 2 && <CookChoice entry={entry} team={team} busy={busy} onCook={onCook} />}
+        </>
       )}
       <RemoveButton onRemove={onRemove} />
     </>

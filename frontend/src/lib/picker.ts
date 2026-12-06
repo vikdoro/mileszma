@@ -1,7 +1,7 @@
 // Pure helpers for the dish picker and dish panel.
 // Spec: docs/milestones/01-meal-planner/09-dish-picker-add-and-remove.md
 import { diffDays } from "./dates";
-import type { PlanSlot, PlanSlotIn, RecipeIn, RecipeSummary } from "../api/types";
+import type { PlanEntry, PlanSlot, PlanSlotIn, RecipeIn, RecipeSummary, SettingItem } from "../api/types";
 
 export type PickerDish = Pick<RecipeSummary, "id" | "title" | "meals">;
 
@@ -114,4 +114,35 @@ export function recentDishes(plan: PlanSlot[], target: { date: string; meal: str
 
 export function leftoverReason(days: number): string {
   return days === 0 ? "aznap" : days === 1 ? "előző nap" : `${days} napja`;
+}
+
+// Feature 13: docs/milestones/01-meal-planner/13-servings-and-cook-per-placement.md
+export const SERVINGS_MAX = 99;
+
+export function stepServings(current: number, delta: number): number {
+  return Math.min(SERVINGS_MAX, Math.max(1, current + delta));
+}
+
+export function withServings(slot: PlanSlot | undefined, dish: number, servings: number | null, dishDefault: number): PlanSlotIn {
+  const entries = (slot?.entries ?? []).map((e) =>
+    !e.leftover && e.dish === dish ? { ...e, servings: servings === dishDefault ? null : servings } : { ...e },
+  );
+  return { not_cooking: false, entries };
+}
+
+export function withCook(slot: PlanSlot | undefined, dish: number, cook: string, mainUser: string): PlanSlotIn {
+  const entries = (slot?.entries ?? []).map((e) =>
+    !e.leftover && e.dish === dish ? { ...e, cook: cook === mainUser ? null : cook } : { ...e },
+  );
+  return { not_cooking: false, entries };
+}
+
+export function placementNote(entry: PlanEntry, dishServings: number | undefined, team: SettingItem[]): string {
+  const parts: string[] = [];
+  if (entry.servings !== null && entry.servings !== dishServings) parts.push(`${entry.servings} adag`);
+  if (entry.cook !== null && entry.cook !== team[0]?.id) {
+    const name = team.find((m) => m.id === entry.cook)?.name;
+    if (name) parts.push(name);
+  }
+  return parts.join(" · ");
 }

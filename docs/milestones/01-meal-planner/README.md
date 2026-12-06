@@ -160,7 +160,7 @@ Depends on: 3, 9.
 
 ## 13. Servings and cook per placement
 
-Status: todo
+Status: done
 
 In the dish panel, change servings for this occasion only (with a reset to the dish default) and, with more than one team member, choose who cooks; non-default values show on the chip.
 

@@ -2,6 +2,7 @@
 // newDishTitle / newDishBody: docs/milestones/01-meal-planner/10-new-dish-from-the-picker.md
 // notCookingLabel / notCookingSlot: docs/milestones/01-meal-planner/11-not-cooking.md
 // leftoversLabel / withLeftover / withoutLeftover / recentDishes / leftoverReason: docs/milestones/01-meal-planner/12-leftovers.md
+// stepServings / withServings / withCook / placementNote: docs/milestones/01-meal-planner/13-servings-and-cook-per-placement.md
 import { describe, expect, it } from "vitest";
 import type { PlanEntry, PlanSlot } from "../api/types";
 import {
@@ -15,7 +16,12 @@ import {
   normalizeTitle,
   notCookingLabel,
   notCookingSlot,
+  placementNote,
   recentDishes,
+  SERVINGS_MAX,
+  stepServings,
+  withCook,
+  withServings,
   withLeftover,
   withPlacement,
   withoutLeftover,
@@ -257,5 +263,64 @@ describe("leftoverReason", () => {
     expect(leftoverReason(1)).toBe("előző nap");
     expect(leftoverReason(2)).toBe("2 napja");
     expect(leftoverReason(7)).toBe("7 napja");
+  });
+});
+
+describe("stepServings", () => {
+  it("adds the step and stays within 1 and SERVINGS_MAX", () => {
+    expect(SERVINGS_MAX).toBe(99);
+    expect(stepServings(4, 1)).toBe(5);
+    expect(stepServings(4, -1)).toBe(3);
+    expect(stepServings(1, -1)).toBe(1);
+    expect(stepServings(99, 1)).toBe(99);
+  });
+});
+
+describe("withServings", () => {
+  it("sets the servings of that placement only, keeping every other entry and field, without mutating", () => {
+    const s = slot([place(1, { cook: "p_anna" }), leftover(2), place(2, { servings: 6 })]);
+    const before = structuredClone(s);
+    expect(withServings(s, 1, 6, 4)).toEqual({
+      not_cooking: false,
+      entries: [place(1, { servings: 6, cook: "p_anna" }), leftover(2), place(2, { servings: 6 })],
+    });
+    expect(s).toEqual(before);
+  });
+  it("stores null for the dish default or a reset, and leaves a slot without that placement unchanged", () => {
+    const s = slot([place(1, { servings: 6 }), leftover(1)]);
+    expect(withServings(s, 1, 4, 4).entries).toEqual([place(1), leftover(1)]);
+    expect(withServings(s, 1, null, 4).entries).toEqual([place(1), leftover(1)]);
+    expect(withServings(s, 3, 2, 4).entries).toEqual([place(1, { servings: 6 }), leftover(1)]);
+    expect(withServings(undefined, 1, 2, 4)).toEqual({ not_cooking: false, entries: [] });
+  });
+});
+
+describe("withCook", () => {
+  it("sets the cook of that placement only; the main user is stored as null", () => {
+    const s = slot([place(1, { servings: 6 }), place(2, { cook: "p_anna" })]);
+    const before = structuredClone(s);
+    expect(withCook(s, 1, "p_anna", "me").entries).toEqual([place(1, { servings: 6, cook: "p_anna" }), place(2, { cook: "p_anna" })]);
+    expect(withCook(s, 2, "me", "me")).toEqual({ not_cooking: false, entries: [place(1, { servings: 6 }), place(2)] });
+    expect(withCook(s, 5, "p_anna", "me").entries).toEqual(s.entries);
+    expect(s).toEqual(before);
+  });
+});
+
+describe("placementNote", () => {
+  const TEAM = [
+    { id: "me", name: "Én" },
+    { id: "p_anna", name: "Anna" },
+  ];
+  it("shows servings that differ from the dish default and a cook other than the main user", () => {
+    expect(placementNote(place(1), 4, TEAM)).toBe("");
+    expect(placementNote(place(1, { servings: 6 }), 4, TEAM)).toBe("6 adag");
+    expect(placementNote(place(1, { cook: "p_anna" }), 4, TEAM)).toBe("Anna");
+    expect(placementNote(place(1, { servings: 2, cook: "p_anna" }), 4, TEAM)).toBe("2 adag · Anna");
+  });
+  it("hides servings equal to the current default, the main user and a cook no longer in the team", () => {
+    expect(placementNote(place(1, { servings: 4 }), 4, TEAM)).toBe("");
+    expect(placementNote(place(1, { cook: "me" }), 4, TEAM)).toBe("");
+    expect(placementNote(place(1, { cook: "p_gone" }), 4, TEAM)).toBe("");
+    expect(placementNote(place(1, { servings: 4, cook: "p_anna" }), undefined, TEAM)).toBe("4 adag · Anna");
   });
 });
