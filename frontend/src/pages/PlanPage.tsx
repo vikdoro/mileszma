@@ -5,9 +5,10 @@ import { DishPicker } from "../components/plan/DishPicker";
 import { MealsEditor } from "../components/plan/MealsEditor";
 import { Sheet } from "../components/plan/Sheet";
 import { TeamEditor } from "../components/plan/TeamEditor";
-import type { PlanEntry, PlanSlot, PlanSlotIn, Recipe, RecipeSummary, SettingItem } from "../api/types";
+import type { PlanEntry, PlanSlot, PlanSlotIn, Recipe, RecipeSummary, SettingItem, SettingItemIn } from "../api/types";
 import { PRESETS, dayInfo, defaultRange, fromToday, rangeDays, rangeLength, todayIso, withEnd, withPreset, withStart } from "../lib/dates";
 import type { DateRange } from "../lib/dates";
+import { removedAny } from "../lib/listDraft";
 import { isPlanned, planProgress } from "../lib/progress";
 import type { PlanProgress } from "../lib/progress";
 import { leftoversLabel, newDishBody, notCookingLabel, notCookingSlot, placementNote, withCook, withLeftover, withPlacement, withServings, withoutLeftover, withoutPlacement, withoutUnknownCooks } from "../lib/picker";
@@ -21,7 +22,7 @@ type SlotSheet =
   | { kind: "picker"; date: string; meal: SettingItem }
   | { kind: "panel"; date: string; meal: SettingItem; dish: number }
   | { kind: "leftover"; date: string; meal: SettingItem; dish: number | null };
-type Sheet = SlotSheet | { kind: "meals" } | { kind: "team" };
+type Sheet = SlotSheet | { kind: "meals"; open: number } | { kind: "team"; open: number };
 
 const slotKey = (date: string, meal: string) => `${date}|${meal}`;
 
@@ -245,6 +246,8 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState<Set<string>>(() => new Set());
   const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [settingsSave, setSettingsSave] = useState<{ meals: number | null; team: number | null }>({ meals: null, team: null });
+  const opens = useRef(0);
   const slotsRef = useRef(slots);
   slotsRef.current = slots;
 
@@ -375,21 +378,34 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
     }
   };
 
-  const onMealsSaved = (saved: SettingItem[], removedAny: boolean) => {
-    setMeals(saved);
-    setSheet((cur) => (cur?.kind === "meals" ? null : cur));
-    if (removedAny) {
-      api.listRecipes().then(
-        (d) => setDishes(new Map(d.map((r) => [r.id, r]))),
-        () => {},
-      );
+  // The page owns the settings PUTs, so a save that ends after its sheet was closed still updates the page.
+  // `open` is the instance of the sheet that started the save: only that one closes.
+  const saveMeals = (open: number) => async (body: SettingItemIn[]): Promise<SettingItem[]> => {
+    const before = meals!;
+    setSettingsSave((s) => ({ ...s, meals: open }));
+    try {
+      const saved = await api.saveMeals(body);
+      setMeals(saved);
+      setSheet((cur) => (cur?.kind === "meals" && cur.open === open ? null : cur));
+      if (removedAny(before, saved)) api.listRecipes().then((d) => setDishes(new Map(d.map((r) => [r.id, r]))), () => {});
+      return saved;
+    } finally {
+      setSettingsSave((s) => ({ ...s, meals: null }));
     }
   };
 
-  const onTeamSaved = (saved: SettingItem[], removed: boolean) => {
-    setTeam(saved);
-    setSheet((cur) => (cur?.kind === "team" ? null : cur));
-    if (removed) setSlots((prev) => withoutUnknownCooks(prev, saved));
+  const saveTeam = (open: number) => async (body: SettingItemIn[]): Promise<SettingItem[]> => {
+    const before = team!;
+    setSettingsSave((s) => ({ ...s, team: open }));
+    try {
+      const saved = await api.saveTeam(body);
+      setTeam(saved);
+      setSheet((cur) => (cur?.kind === "team" && cur.open === open ? null : cur));
+      if (removedAny(before, saved)) setSlots((prev) => withoutUnknownCooks(prev, saved));
+      return saved;
+    } finally {
+      setSettingsSave((s) => ({ ...s, team: null }));
+    }
   };
 
   return (
@@ -401,7 +417,7 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
           {meals !== null && (
             <button
               type="button"
-              onClick={() => setSheet({ kind: "meals" })}
+              onClick={() => setSheet({ kind: "meals", open: ++opens.current })}
               className="min-h-10 rounded-full border border-gray-300 bg-white px-3.5 text-sm font-medium text-green-700 hover:bg-gray-50"
             >
               {`Étkezések (${meals.length})`}
@@ -410,7 +426,7 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
           {team !== null && (
             <button
               type="button"
-              onClick={() => setSheet({ kind: "team" })}
+              onClick={() => setSheet({ kind: "team", open: ++opens.current })}
               className="min-h-10 rounded-full border border-gray-300 bg-white px-3.5 text-sm font-medium text-green-700 hover:bg-gray-50"
             >
               {`Csapat (${team.length})`}
@@ -451,12 +467,12 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
       )}
       {ready && sheet?.kind === "meals" && (
         <Sheet title="Étkezések" onClose={closeSheet}>
-          <MealsEditor meals={meals} onSaved={onMealsSaved} onCancel={closeSheet} />
+          <MealsEditor meals={meals} save={saveMeals(sheet.open)} waiting={settingsSave.meals !== null && settingsSave.meals !== sheet.open} onCancel={closeSheet} />
         </Sheet>
       )}
       {ready && sheet?.kind === "team" && (
         <Sheet title="Csapat" onClose={closeSheet}>
-          <TeamEditor team={team} onSaved={onTeamSaved} onCancel={closeSheet} />
+          <TeamEditor team={team} save={saveTeam(sheet.open)} waiting={settingsSave.team !== null && settingsSave.team !== sheet.open} onCancel={closeSheet} />
         </Sheet>
       )}
       {ready && sheet && sheet.kind !== "meals" && sheet.kind !== "team" && (

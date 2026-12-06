@@ -1,5 +1,4 @@
-import { api } from "../../api/client";
-import type { SettingItem } from "../../api/types";
+import type { SettingItem, SettingItemIn } from "../../api/types";
 import { NAME_REQUIRED } from "../../lib/mealsDraft";
 import { SettingsListEditor } from "./SettingsListEditor";
 import type { ListEditorText } from "./SettingsListEditor";
@@ -20,12 +19,14 @@ const TEXT: ListEditorText = {
 // The meals sheet: the shared list editor with the meals wording.
 export function MealsEditor({
   meals,
-  onSaved,
+  save,
+  waiting,
   onCancel,
 }: {
   meals: SettingItem[];
-  onSaved: (saved: SettingItem[], removedAny: boolean) => void;
+  save: (body: SettingItemIn[]) => Promise<SettingItem[]>;
+  waiting: boolean;
   onCancel: () => void;
 }) {
-  return <SettingsListEditor items={meals} text={TEXT} save={api.saveMeals} onSaved={onSaved} onCancel={onCancel} />;
+  return <SettingsListEditor items={meals} text={TEXT} save={save} waiting={waiting} onCancel={onCancel} />;
 }

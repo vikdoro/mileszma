@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { SettingItem, SettingItemIn } from "../../api/types";
-import { addItem, blockedItems, blockedText, draftFrom, hasEmptyName, moveItem, removeItem, removedAny, restoreBlocked, toBody } from "../../lib/listDraft";
+import { addItem, blockedItems, blockedText, draftFrom, hasEmptyName, moveItem, removeItem, restoreBlocked, toBody } from "../../lib/listDraft";
 import type { DraftItem, InUseCode } from "../../lib/listDraft";
 
 export interface ListEditorText {
@@ -24,13 +24,13 @@ export function SettingsListEditor({
   items,
   text,
   save: saveItems,
-  onSaved,
+  waiting,
   onCancel,
 }: {
   items: SettingItem[];
   text: ListEditorText;
   save: (body: SettingItemIn[]) => Promise<SettingItem[]>;
-  onSaved: (saved: SettingItem[], removedAny: boolean) => void;
+  waiting: boolean; // an earlier instance's save of this list is still running
   onCancel: () => void;
 }) {
   const [draft, setDraft] = useState<DraftItem[]>(() => draftFrom(items));
@@ -40,6 +40,18 @@ export function SettingsListEditor({
   const alive = useRef(true);
   const focusKey = useRef<string | null>(null);
   const inputs = useRef(new Map<string, HTMLInputElement>());
+  const wasWaiting = useRef(waiting);
+  const locked = saving || waiting;
+
+  // The earlier save ended: show the page's current list.
+  useEffect(() => {
+    if (wasWaiting.current && !waiting) {
+      setDraft(draftFrom(items));
+      setReasons(new Map());
+      setMessage(null);
+    }
+    wasWaiting.current = waiting;
+  }, [waiting, items]);
 
   useEffect(() => {
     alive.current = true;
@@ -75,7 +87,7 @@ export function SettingsListEditor({
   };
 
   const save = async () => {
-    if (saving) return;
+    if (locked) return;
     setMessage(null);
     setReasons(new Map());
     if (hasEmptyName(draft)) {
@@ -84,8 +96,7 @@ export function SettingsListEditor({
     }
     setSaving(true);
     try {
-      const saved = await saveItems(toBody(draft));
-      onSaved(saved, removedAny(items, saved));
+      await saveItems(toBody(draft));
     } catch (err) {
       if (!alive.current) return;
       const blocked = blockedItems(err, text.inUseCode);
@@ -120,18 +131,18 @@ export function SettingsListEditor({
                   aria-label={text.inputLabel(i + 1)}
                   placeholder={text.placeholder}
                   maxLength={100}
-                  readOnly={saving}
+                  readOnly={locked}
                   value={item.name}
                   onChange={(e) => rename(item.key, e.target.value)}
                   className="min-h-10 min-w-0 flex-1 rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-gray-900"
                 />
-                <button type="button" aria-label={`Feljebb: ${label}`} disabled={saving || i === 0} onClick={() => setDraft(moveItem(draft, i, -1))} className={ICON_BUTTON}>
+                <button type="button" aria-label={`Feljebb: ${label}`} disabled={locked || i === 0} onClick={() => setDraft(moveItem(draft, i, -1))} className={ICON_BUTTON}>
                   ↑
                 </button>
-                <button type="button" aria-label={`Lejjebb: ${label}`} disabled={saving || i === draft.length - 1} onClick={() => setDraft(moveItem(draft, i, 1))} className={ICON_BUTTON}>
+                <button type="button" aria-label={`Lejjebb: ${label}`} disabled={locked || i === draft.length - 1} onClick={() => setDraft(moveItem(draft, i, 1))} className={ICON_BUTTON}>
                   ↓
                 </button>
-                <button type="button" aria-label={`Törlés: ${label}`} disabled={saving || draft.length === 1} onClick={() => remove(i)} className={`${ICON_BUTTON} text-red-700`}>
+                <button type="button" aria-label={`Törlés: ${label}`} disabled={locked || draft.length === 1} onClick={() => remove(i)} className={`${ICON_BUTTON} text-red-700`}>
                   ×
                 </button>
               </div>
@@ -141,7 +152,7 @@ export function SettingsListEditor({
           );
         })}
       </ul>
-      <button type="button" disabled={saving} onClick={add} className="mt-2 min-h-10 rounded-md px-2 text-sm font-medium text-green-700 hover:bg-green-50 disabled:opacity-40 disabled:hover:bg-transparent">
+      <button type="button" disabled={locked} onClick={add} className="mt-2 min-h-10 rounded-md px-2 text-sm font-medium text-green-700 hover:bg-green-50 disabled:opacity-40 disabled:hover:bg-transparent">
         {text.addLabel}
       </button>
       {message && (
@@ -156,11 +167,11 @@ export function SettingsListEditor({
         </button>
         <button
           type="button"
-          disabled={saving}
+          disabled={locked}
           onClick={() => void save()}
           className="min-h-10 rounded-md bg-green-700 px-4 text-sm font-semibold text-white hover:bg-green-800 disabled:opacity-60"
         >
-          {saving ? "Mentés…" : "Mentés"}
+          {locked ? "Mentés…" : "Mentés"}
         </button>
       </div>
     </>

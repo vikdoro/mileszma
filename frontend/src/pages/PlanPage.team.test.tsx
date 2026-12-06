@@ -1,4 +1,5 @@
 // Spec: docs/milestones/01-meal-planner/15-team-setting-ui.md
+// Also: docs/milestones/02-dishes-and-ingredients/01-settings-sheet-fixes.md (saves that end after the sheet was closed)
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -363,5 +364,35 @@ describe("PlanPage: team setting sheet", () => {
     expect(await screen.findByRole("button", { name: "Csapat (2)" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("a save that ends after the sheet was closed and reopened leaves the reopened sheet open, locked until then, then on the saved list", async () => {
+    stubBackend({ hold: true });
+    renderPlan();
+    await loaded();
+    const first = await openTeam(1);
+    await userEvent.click(within(first).getByRole("button", { name: "+ Új ember" }));
+    await userEvent.type(nameInput(first, 2), "Anna");
+    await save(first);
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    const again = await openTeam(1);
+    expect(names(again)).toEqual(["Én"]);
+    expect(within(again).getByRole("button", { name: "Mentés…" })).toBeDisabled();
+    expect(within(again).getByRole("textbox")).toHaveAttribute("readonly");
+    expect(within(again).getByRole("button", { name: "+ Új ember" })).toBeDisabled();
+    expect(within(again).getByRole("button", { name: "Mégse" })).toBeEnabled();
+
+    release();
+    expect(await screen.findByRole("button", { name: "Csapat (2)" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Csapat" })).toBe(again);
+    await vi.waitFor(() => expect(names(again)).toEqual(["Én", "Anna"]));
+    expect(within(again).getByRole("button", { name: "Mentés" })).toBeEnabled();
+    for (const input of within(again).getAllByRole("textbox")) expect(input).not.toHaveAttribute("readonly");
+    expect(within(again).getByRole("button", { name: "Lejjebb: Én" })).toBeEnabled();
+    expect(within(again).getByRole("button", { name: "+ Új ember" })).toBeEnabled();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(teamPuts).toHaveLength(1);
   });
 });

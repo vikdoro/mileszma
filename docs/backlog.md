@@ -15,3 +15,5 @@ Ideas that belong after the milestones in `docs/plan.md`, or that came up and we
 - **Move or drag a dish** between slots in the plan.
 - **Undo** after removing a dish or clearing a slot.
 - **Leftovers from an ordered day** (milestone 3): the leftovers picker also offers dishes from days whose shopping was already ordered.
+- **Small cleanups left from milestone 1.** Plan date parameters accept a datetime string instead of a 422; the sheet close and "Eltávolítás innen" buttons are under 40px; the reason text in a disabled leftovers row is misaligned; `recipe_meals` has no index on `meal_id`.
+- **Show how an override differs** from the dish's list (milestone 2 only marks that it differs).

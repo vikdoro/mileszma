@@ -1,5 +1,4 @@
-import { api } from "../../api/client";
-import type { SettingItem } from "../../api/types";
+import type { SettingItem, SettingItemIn } from "../../api/types";
 import { SettingsListEditor } from "./SettingsListEditor";
 import type { ListEditorText } from "./SettingsListEditor";
 
@@ -20,12 +19,14 @@ const TEXT: ListEditorText = {
 // The team sheet: the shared list editor with the team wording.
 export function TeamEditor({
   team,
-  onSaved,
+  save,
+  waiting,
   onCancel,
 }: {
   team: SettingItem[];
-  onSaved: (saved: SettingItem[], removedAny: boolean) => void;
+  save: (body: SettingItemIn[]) => Promise<SettingItem[]>;
+  waiting: boolean;
   onCancel: () => void;
 }) {
-  return <SettingsListEditor items={team} text={TEXT} save={api.saveTeam} onSaved={onSaved} onCancel={onCancel} />;
+  return <SettingsListEditor items={team} text={TEXT} save={save} waiting={waiting} onCancel={onCancel} />;
 }

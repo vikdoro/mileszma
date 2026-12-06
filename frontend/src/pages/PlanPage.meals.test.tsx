@@ -1,4 +1,5 @@
 // Spec: docs/milestones/01-meal-planner/14-meals-setting-ui.md
+// Also: docs/milestones/02-dishes-and-ingredients/01-settings-sheet-fixes.md (saves that end after the sheet was closed)
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -45,13 +46,17 @@ let slots: Slot[];
 let mealPuts: unknown[];
 let recipeGets: number;
 let nextId: number;
+let release: () => void;
 
-function stubBackend(opts: { slots?: Slot[]; putFails?: boolean } = {}) {
+function stubBackend(opts: { slots?: Slot[]; putFails?: boolean; hold?: boolean } = {}) {
   meals = DEFAULT_MEALS.map((m) => ({ ...m }));
   slots = opts.slots ?? [];
   mealPuts = [];
   recipeGets = 0;
   nextId = 1;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -73,6 +78,7 @@ function stubBackend(opts: { slots?: Slot[]; putFails?: boolean } = {}) {
       if (method === "PUT" && url === "/api/settings/meals") {
         const body = JSON.parse(String(init?.body)) as { id: string | null; name: string }[];
         mealPuts.push(body);
+        if (opts.hold) await gate;
         if (opts.putFails) return json({ detail: "boom" }, 500);
         const kept = new Set(body.map((b) => b.id));
         const items = meals
@@ -125,6 +131,26 @@ function names(dlg: HTMLElement) {
 }
 function nameInput(dlg: HTMLElement, n: number) {
   return within(dlg).getByRole("textbox", { name: `Étkezés neve (${n}.)` });
+}
+// The rows and the add button are locked, Mentés reads Mentés… and is disabled; Mégse and Bezárás still work.
+function expectLocked(dlg: HTMLElement) {
+  expect(within(dlg).getByRole("button", { name: "Mentés…" })).toBeDisabled();
+  for (const input of within(dlg).getAllByRole("textbox")) expect(input).toHaveAttribute("readonly");
+  for (const b of within(dlg).getAllByRole("button", { name: /^(Feljebb|Lejjebb|Törlés): / })) expect(b).toBeDisabled();
+  expect(within(dlg).getByRole("button", { name: "+ Új étkezés" })).toBeDisabled();
+  expect(within(dlg).getByRole("button", { name: "Mégse" })).toBeEnabled();
+  expect(within(dlg).getByRole("button", { name: "Bezárás" })).toBeEnabled();
+}
+function expectUnlocked(dlg: HTMLElement) {
+  expect(within(dlg).getByRole("button", { name: "Mentés" })).toBeEnabled();
+  for (const input of within(dlg).getAllByRole("textbox")) expect(input).not.toHaveAttribute("readonly");
+  expect(within(dlg).getByRole("button", { name: "Lejjebb: Reggeli" })).toBeEnabled();
+  expect(within(dlg).getByRole("button", { name: "+ Új étkezés" })).toBeEnabled();
+}
+async function addSixth(dlg: HTMLElement) {
+  await userEvent.click(within(dlg).getByRole("button", { name: "+ Új étkezés" }));
+  await userEvent.type(nameInput(dlg, 6), "Éjféli nasi");
+  await userEvent.click(within(dlg).getByRole("button", { name: "Mentés" }));
 }
 
 describe("PlanPage: meals setting sheet", () => {
@@ -280,5 +306,108 @@ describe("PlanPage: meals setting sheet", () => {
     expect(names(dlg)).toEqual(["Tízórai", "Reggeli", "Ebéd", "Uzsonna", "Vacsora"]);
     expect(within(dlg).getByRole("button", { name: "Mentés" })).toBeEnabled();
     expect(rowNames(cards()[0])).toEqual(["Reggeli", "Tízórai", "Ebéd", "Uzsonna", "Vacsora"]);
+  });
+
+  it("locks the rows while saving, so no edit is lost, and can be closed mid-save", async () => {
+    stubBackend({ hold: true });
+    renderPlan();
+    await loaded();
+    const dlg = await openMeals();
+    await addSixth(dlg);
+
+    expect(mealPuts).toHaveLength(1);
+    expectLocked(dlg);
+    await userEvent.type(nameInput(dlg, 1), "x");
+    expect(nameInput(dlg, 1)).toHaveValue("Reggeli");
+    await userEvent.click(within(dlg).getByRole("button", { name: "Mentés…" }));
+    expect(mealPuts).toHaveLength(1);
+
+    await userEvent.click(within(dlg).getByRole("button", { name: "Mégse" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "Étkezések (5)" })).toBeInTheDocument();
+
+    release();
+    expect(await screen.findByRole("button", { name: "Étkezések (6)" })).toBeInTheDocument();
+    for (const c of cards()) expect(rowNames(c)).toEqual(["Reggeli", "Tízórai", "Ebéd", "Uzsonna", "Vacsora", "Éjféli nasi"]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("a save that ends after the sheet was closed and reopened leaves the reopened sheet open, locked until then, then on the saved list", async () => {
+    stubBackend({ hold: true });
+    renderPlan();
+    await loaded();
+    const first = await openMeals();
+    await addSixth(first);
+    await userEvent.click(within(first).getByRole("button", { name: "Mégse" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    const again = await openMeals(5);
+    expect(names(again)).toEqual(["Reggeli", "Tízórai", "Ebéd", "Uzsonna", "Vacsora"]);
+    expectLocked(again);
+
+    release();
+    expect(await screen.findByRole("button", { name: "Étkezések (6)" })).toBeInTheDocument();
+    const dlg = screen.getByRole("dialog", { name: "Étkezések" });
+    await vi.waitFor(() => expect(names(dlg)).toEqual(["Reggeli", "Tízórai", "Ebéd", "Uzsonna", "Vacsora", "Éjféli nasi"]));
+    expectUnlocked(dlg);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(mealPuts).toHaveLength(1);
+
+    await userEvent.click(within(dlg).getByRole("button", { name: "Lejjebb: Reggeli" }));
+    await userEvent.click(within(dlg).getByRole("button", { name: "Mentés" }));
+    expect(mealPuts[1]).toEqual([
+      { id: "tizorai", name: "Tízórai" },
+      { id: "reggeli", name: "Reggeli" },
+      { id: "ebed", name: "Ebéd" },
+      { id: "uzsonna", name: "Uzsonna" },
+      { id: "vacsora", name: "Vacsora" },
+      { id: "m_00000001", name: "Éjféli nasi" },
+    ]);
+    await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(rowNames(cards()[0])).toEqual(["Tízórai", "Reggeli", "Ebéd", "Uzsonna", "Vacsora", "Éjféli nasi"]);
+  });
+
+  it("a refused save that ends after the sheet was reopened leaves it open and unlocked on the unchanged list, without a message", async () => {
+    stubBackend({ hold: true, slots: [placed(TODAY, "ebed")] });
+    renderPlan();
+    await loaded();
+    const first = await openMeals();
+    await userEvent.click(within(first).getByRole("button", { name: "Törlés: Ebéd" }));
+    await userEvent.click(within(first).getByRole("button", { name: "Mentés" }));
+    await userEvent.click(within(first).getByRole("button", { name: "Bezárás" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    const again = await openMeals(5);
+    expectLocked(again);
+
+    release();
+    await vi.waitFor(() => expect(within(again).getByRole("button", { name: "Mentés" })).toBeEnabled());
+    expect(screen.getByRole("dialog", { name: "Étkezések" })).toBe(again);
+    expect(names(again)).toEqual(["Reggeli", "Tízórai", "Ebéd", "Uzsonna", "Vacsora"]);
+    expectUnlocked(again);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(within(again).queryByText(/Nem törölhető/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Étkezések (5)" })).toBeInTheDocument();
+    expect(mealPuts).toHaveLength(1);
+  });
+
+  it("a meals save that ends while the team sheet is open neither locks nor closes it", async () => {
+    stubBackend({ hold: true });
+    renderPlan();
+    await loaded();
+    const first = await openMeals();
+    await addSixth(first);
+    await userEvent.click(within(first).getByRole("button", { name: "Mégse" }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Csapat (1)" }));
+    const team = screen.getByRole("dialog", { name: "Csapat" });
+    expect(within(team).getByRole("button", { name: "Mentés" })).toBeEnabled();
+    expect(within(team).getByRole("textbox")).not.toHaveAttribute("readonly");
+
+    release();
+    expect(await screen.findByRole("button", { name: "Étkezések (6)" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Csapat" })).toBe(team);
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
