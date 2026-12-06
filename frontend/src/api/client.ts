@@ -7,6 +7,7 @@ import type {
   RecipeIn,
   RecipeSummary,
   SettingItem,
+  SettingItemIn,
   ShoppingPlan,
   ShoppingRequest,
 } from "./types";
@@ -44,6 +45,7 @@ export const api = {
   updateRecipe: (id: number, recipe: RecipeIn) => request<Recipe>("PUT", `/recipes/${id}`, recipe),
   deleteRecipe: (id: number) => request<void>("DELETE", `/recipes/${id}`),
   getMeals: () => request<SettingItem[]>("GET", "/settings/meals"),
+  saveMeals: (items: SettingItemIn[]) => request<SettingItem[]>("PUT", "/settings/meals", items),
   getTeam: () => request<SettingItem[]>("GET", "/settings/team"),
   getPlan: (start: string, end: string) => request<PlanSlot[]>("GET", `/plan?start=${start}&end=${end}`),
   putSlot: (date: string, meal: string, slot: PlanSlotIn) =>

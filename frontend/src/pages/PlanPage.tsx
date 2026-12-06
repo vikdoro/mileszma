@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
 import { DishPanel, LeftoverPanel } from "../components/plan/DishPanel";
 import { DishPicker } from "../components/plan/DishPicker";
+import { MealsEditor } from "../components/plan/MealsEditor";
 import { Sheet } from "../components/plan/Sheet";
 import type { PlanEntry, PlanSlot, PlanSlotIn, Recipe, RecipeSummary, SettingItem } from "../api/types";
 import { PRESETS, dayInfo, defaultRange, fromToday, rangeDays, rangeLength, todayIso, withEnd, withPreset, withStart } from "../lib/dates";
@@ -13,10 +14,11 @@ const LOAD_ERROR = "A tervet nem sikerült betölteni.";
 const SAVE_ERROR = "A változást nem sikerült menteni.";
 const CREATE_ERROR = "Az ételt nem sikerült létrehozni.";
 
-type Sheet =
+type SlotSheet =
   | { kind: "picker"; date: string; meal: SettingItem }
   | { kind: "panel"; date: string; meal: SettingItem; dish: number }
   | { kind: "leftover"; date: string; meal: SettingItem; dish: number | null };
+type Sheet = SlotSheet | { kind: "meals" };
 
 const slotKey = (date: string, meal: string) => `${date}|${meal}`;
 
@@ -309,34 +311,34 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
     }
   }
 
-  const choose = (sh: Sheet, dish: number) => {
+  const choose = (sh: SlotSheet, dish: number) => {
     setSheet(null);
     void save(sh.date, sh.meal.id, withPlacement(slots.get(slotKey(sh.date, sh.meal.id)), dish));
   };
-  const remove = (sh: Sheet, dish: number) => {
+  const remove = (sh: SlotSheet, dish: number) => {
     setSheet(null);
     void save(sh.date, sh.meal.id, withoutPlacement(slots.get(slotKey(sh.date, sh.meal.id)), dish));
   };
-  const setServings = (sh: Sheet, dish: number, n: number | null) => {
+  const setServings = (sh: SlotSheet, dish: number, n: number | null) => {
     const d = dishes?.get(dish);
     if (!d) return;
     void save(sh.date, sh.meal.id, withServings(slots.get(slotKey(sh.date, sh.meal.id)), dish, n, d.servings));
   };
-  const setCook = (sh: Sheet, dish: number, cook: string) =>
+  const setCook = (sh: SlotSheet, dish: number, cook: string) =>
     void save(sh.date, sh.meal.id, withCook(slots.get(slotKey(sh.date, sh.meal.id)), dish, cook, team![0].id));
-  const addLeftover = (sh: Sheet, dish: number | null) => {
+  const addLeftover = (sh: SlotSheet, dish: number | null) => {
     setSheet(null);
     void save(sh.date, sh.meal.id, withLeftover(slots.get(slotKey(sh.date, sh.meal.id)), dish));
   };
-  const removeLeftover = (sh: Sheet, dish: number | null) => {
+  const removeLeftover = (sh: SlotSheet, dish: number | null) => {
     setSheet(null);
     void save(sh.date, sh.meal.id, withoutLeftover(slots.get(slotKey(sh.date, sh.meal.id)), dish));
   };
-  const setNotCooking = (sh: Sheet, on: boolean) => {
+  const setNotCooking = (sh: SlotSheet, on: boolean) => {
     setSheet(null);
     void save(sh.date, sh.meal.id, notCookingSlot(on));
   };
-  const create = async (sh: Sheet, title: string) => {
+  const create = async (sh: SlotSheet, title: string) => {
     const key = slotKey(sh.date, sh.meal.id);
     setSheet(null);
     mark(key, true);
@@ -357,11 +359,33 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
     }
   };
 
+  const onMealsSaved = (saved: SettingItem[], removedAny: boolean) => {
+    setMeals(saved);
+    setSheet((cur) => (cur?.kind === "meals" ? null : cur));
+    if (removedAny) {
+      api.listRecipes().then(
+        (d) => setDishes(new Map(d.map((r) => [r.id, r]))),
+        () => {},
+      );
+    }
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <h1 className="text-2xl font-bold text-gray-900">Étkezésterv</h1>
-        <RangeBar range={range} today={today} onChange={setRange} />
+        <div className="flex flex-wrap items-center gap-2">
+          <RangeBar range={range} today={today} onChange={setRange} />
+          {meals !== null && (
+            <button
+              type="button"
+              onClick={() => setSheet({ kind: "meals" })}
+              className="min-h-10 rounded-full border border-gray-300 bg-white px-3.5 text-sm font-medium text-green-700 hover:bg-gray-50"
+            >
+              {`Étkezések (${meals.length})`}
+            </button>
+          )}
+        </div>
       </div>
       {(loadError || metaError) && (
         <p role="alert" className="text-sm text-red-600">
@@ -393,7 +417,12 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
           ))}
         </div>
       )}
-      {ready && sheet && (
+      {ready && sheet?.kind === "meals" && (
+        <Sheet title="Étkezések" onClose={closeSheet}>
+          <MealsEditor meals={meals} onSaved={onMealsSaved} onCancel={closeSheet} />
+        </Sheet>
+      )}
+      {ready && sheet && sheet.kind !== "meals" && (
         <Sheet
           weekday={dayInfo(sheet.date, today).weekday}
           rest={`, ${dayInfo(sheet.date, today).monthDay} · ${sheet.meal.name}`}

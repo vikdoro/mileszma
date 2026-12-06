@@ -31,6 +31,12 @@ export interface SettingItem {
   name: string;
 }
 
+// An element of the PUT /api/settings/meals (and /team) body: id null for a new item.
+export interface SettingItemIn {
+  id: string | null;
+  name: string;
+}
+
 export type Side = "none" | "is_side" | "needs_side";
 
 export interface Recipe {

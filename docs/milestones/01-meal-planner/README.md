@@ -172,7 +172,7 @@ Depends on: 1, 9.
 
 ## 14. Meals setting UI
 
-Status: todo
+Status: done
 
 A sheet to rename, add, remove and reorder meals, reflected immediately in the plan view.
 

@@ -5,11 +5,13 @@ import type { ReactNode } from "react";
 export function Sheet({
   weekday,
   rest,
+  title,
   onClose,
   children,
 }: {
-  weekday: string; // lowercase, shown bold and capitalised
-  rest: string; // e.g. ", márc. 6. · Ebéd"
+  weekday?: string; // lowercase, shown bold and capitalised
+  rest?: string; // e.g. ", márc. 6. · Ebéd"
+  title?: string; // a plain heading instead of weekday + rest
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -27,19 +29,23 @@ export function Sheet({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={weekday + rest}
+        aria-label={title ?? (weekday ?? "") + (rest ?? "")}
         className="max-h-[85vh] w-full overflow-y-auto rounded-t-2xl bg-white px-3.5 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 shadow-xl sm:max-w-md sm:rounded-2xl"
       >
         <div className="mb-2 flex items-start gap-2">
-          <p className="min-w-0 flex-1 break-words pt-1 text-[13px] text-gray-500">
-            <b className="capitalize text-gray-900">{weekday}</b>
-            {rest}
-          </p>
+          {title ? (
+            <h2 className="min-w-0 flex-1 break-words pt-0.5 text-[17px] font-bold text-gray-900">{title}</h2>
+          ) : (
+            <p className="min-w-0 flex-1 break-words pt-1 text-[13px] text-gray-500">
+              <b className="capitalize text-gray-900">{weekday}</b>
+              {rest}
+            </p>
+          )}
           <button
             type="button"
             aria-label="Bezárás"
             onClick={onClose}
-            className="-mr-1 h-8 w-8 flex-none rounded-full text-xl leading-none text-gray-500 hover:bg-gray-100"
+            className={`flex-none rounded-full text-xl leading-none text-gray-500 hover:bg-gray-100 ${title ? "-mr-2 h-10 w-10" : "-mr-1 h-8 w-8"}`}
           >
             ×
           </button>
