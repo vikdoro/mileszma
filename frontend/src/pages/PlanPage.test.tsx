@@ -263,8 +263,8 @@ describe("PlanPage: saved slots", () => {
     // Nothing leaks into other rows or days.
     expect(within(row("Ma · szerda, márc. 6.", "Reggeli")).queryByText("Gulyásleves")).toBeNull();
     expect(within(card("szombat, márc. 9.")).queryAllByText(/Gulyásleves|Lecsó|Rizs/)).toHaveLength(0);
-    // No editing controls in this feature.
-    expect(within(screen.getByTestId("plan-days")).queryAllByRole("button")).toHaveLength(0);
+    // Feature 9: placement chips are buttons that open the dish panel.
+    expect(gulyas.tagName).toBe("BUTTON");
   });
 
   it("shows leftovers differently from cooked dishes", async () => {

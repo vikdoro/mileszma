@@ -72,6 +72,12 @@ export interface PlanSlot {
   entries: PlanEntry[];
 }
 
+// Body of PUT /api/plan/{date}/{meal}: replaces the whole slot.
+export interface PlanSlotIn {
+  not_cooking: boolean;
+  entries: PlanEntry[];
+}
+
 export interface ShoppingRequest {
   selections: { recipe_id: number; servings: number }[];
   pack_overrides?: Record<number, number>;

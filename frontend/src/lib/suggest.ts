@@ -94,3 +94,11 @@ export function suggestionPage<T>(suggestions: T[], page: number, size: number =
   const index = ((page % pageCount) + pageCount) % pageCount;
   return suggestions.slice(index * size, (index + 1) * size);
 }
+
+// Why a suggestion is offered, from its offset in days (null: never used).
+// Spec: docs/milestones/01-meal-planner/09-dish-picker-add-and-remove.md
+export function suggestionReason(offset: number | null): string {
+  if (offset === null) return "még nem volt";
+  if (offset === 0) return "aznap is van";
+  return offset < 0 ? `${-offset} napja volt` : `${offset} nap múlva lesz`;
+}

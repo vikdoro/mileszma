@@ -1,11 +1,20 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../api/client";
-import type { PlanEntry, PlanSlot, RecipeSummary, SettingItem } from "../api/types";
+import { DishPanel } from "../components/plan/DishPanel";
+import { DishPicker } from "../components/plan/DishPicker";
+import { Sheet } from "../components/plan/Sheet";
+import type { PlanEntry, PlanSlot, PlanSlotIn, RecipeSummary, SettingItem } from "../api/types";
 import { PRESETS, dayInfo, defaultRange, fromToday, rangeDays, rangeLength, todayIso, withEnd, withPreset, withStart } from "../lib/dates";
 import type { DateRange } from "../lib/dates";
+import { withPlacement, withoutPlacement } from "../lib/picker";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const LOAD_ERROR = "A tervet nem sikerült betölteni.";
+const SAVE_ERROR = "A változást nem sikerült menteni.";
+
+type Sheet =
+  | { kind: "picker"; date: string; meal: SettingItem }
+  | { kind: "panel"; date: string; meal: SettingItem; dish: number };
 
 const slotKey = (date: string, meal: string) => `${date}|${meal}`;
 
@@ -70,10 +79,14 @@ function EntryChip({
   entry,
   dishes,
   team,
+  disabled,
+  onOpen,
 }: {
   entry: PlanEntry;
   dishes: Map<number, RecipeSummary>;
   team: SettingItem[];
+  disabled: boolean;
+  onOpen: (dish: number) => void;
 }) {
   const title = entry.dish === null ? null : (dishes.get(entry.dish)?.title ?? "Ismeretlen étel");
   const base = "inline-flex max-w-full items-center gap-2 break-words rounded-full border px-3 py-1 text-left text-sm";
@@ -89,10 +102,16 @@ function EntryChip({
   const cook = entry.cook === null ? undefined : team.find((m) => m.id === entry.cook)?.name;
   const small = [entry.servings === null ? null : `${entry.servings} adag`, cook ?? null].filter(Boolean).join(" · ");
   return (
-    <span data-kind="dish" className={`${base} border-gray-200 bg-white text-gray-900`}>
+    <button
+      type="button"
+      data-kind="dish"
+      disabled={disabled}
+      onClick={() => entry.dish !== null && onOpen(entry.dish)}
+      className={`${base} border-gray-200 bg-white text-gray-900 enabled:hover:border-green-700 disabled:opacity-60`}
+    >
       <span className="min-w-0 break-words">{title}</span>
       {small && <small className="whitespace-nowrap text-xs text-gray-500">{small}</small>}
-    </span>
+    </button>
   );
 }
 
@@ -103,6 +122,9 @@ function DayCard({
   team,
   dishes,
   slots,
+  saving,
+  onAdd,
+  onOpenEntry,
 }: {
   date: string;
   today: string;
@@ -110,6 +132,9 @@ function DayCard({
   team: SettingItem[];
   dishes: Map<number, RecipeSummary>;
   slots: Map<string, PlanSlot>;
+  saving: Set<string>;
+  onAdd: (date: string, meal: SettingItem) => void;
+  onOpenEntry: (date: string, meal: SettingItem, dish: number) => void;
 }) {
   const info = dayInfo(date, today);
   const planned = meals.filter((m) => {
@@ -133,22 +158,35 @@ function DayCard({
       {meals.map((meal) => {
         const slot = slots.get(slotKey(date, meal.id));
         const hasEntries = !!slot && slot.entries.length > 0;
+        const busy = saving.has(slotKey(date, meal.id));
         const empty = !slot || (!slot.not_cooking && !hasEntries);
         return (
           <div
             key={meal.id}
             role="group"
             aria-label={meal.name}
-            className="flex min-h-11 items-start gap-2.5 border-b border-gray-200 py-2 pl-3.5 pr-2 last:border-b-0"
+            className="group flex min-h-11 items-start gap-2.5 border-b border-gray-200 py-2 pl-3.5 pr-2 last:border-b-0"
           >
             <span className={`w-[74px] flex-none break-words pt-1 text-[13px] ${empty ? "text-gray-400" : "text-gray-500"}`}>{meal.name}</span>
             <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
               {slot?.not_cooking ? (
                 <span className="pt-0.5 italic text-gray-400">{team.length >= 2 ? "Nem főzünk" : "Nem főzök"}</span>
               ) : (
-                slot?.entries.map((entry, i) => <EntryChip key={i} entry={entry} dishes={dishes} team={team} />)
+                slot?.entries.map((entry, i) => <EntryChip key={i} entry={entry} dishes={dishes} team={team} disabled={busy} onOpen={(d) => onOpenEntry(date, meal, d)} />,
+                )
               )}
             </div>
+            {!slot?.not_cooking && (
+              <button
+                type="button"
+                aria-label={`${meal.name}, ${info.monthDay}: étel hozzáadása`}
+                disabled={busy}
+                onClick={() => onAdd(date, meal)}
+                className="h-8 w-8 flex-none rounded-full text-lg leading-none text-green-700 hover:bg-green-50 focus-visible:bg-green-50 disabled:opacity-40 sm:text-gray-400 sm:hover:text-green-700 sm:focus-visible:text-green-700 sm:group-hover:bg-green-50 sm:group-hover:text-green-700"
+              >
+                +
+              </button>
+            )}
           </div>
         );
       })}
@@ -163,7 +201,11 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
   const [team, setTeam] = useState<SettingItem[] | null>(null);
   const [dishes, setDishes] = useState<Map<number, RecipeSummary> | null>(null);
   const [slots, setSlots] = useState<Map<string, PlanSlot>>(() => new Map());
-  const [error, setError] = useState(false);
+  const [metaError, setMetaError] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [saveError, setSaveError] = useState(false);
+  const [saving, setSaving] = useState<Set<string>>(() => new Set());
+  const [sheet, setSheet] = useState<Sheet | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -174,7 +216,7 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
         setTeam(t);
         setDishes(new Map(d.map((r) => [r.id, r])));
       },
-      () => alive && setError(true),
+      () => alive && setMetaError(true),
     );
     return () => {
       alive = false;
@@ -186,6 +228,7 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
     let current = true;
     api.getPlan(start, end).then(
       (loaded) => {
+        if (current) setLoadError(false);
         // A response is correct data even when the range has moved on: always merge it.
         setSlots((prev) => {
           const next = new Map(prev);
@@ -194,7 +237,7 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
           return next;
         });
       },
-      () => current && setError(true),
+      () => current && setLoadError(true),
     );
     return () => {
       current = false;
@@ -202,6 +245,40 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
   }, [start, end]);
 
   const ready = meals !== null && team !== null && dishes !== null;
+  const dishList = useMemo(() => (dishes ? [...dishes.values()] : []), [dishes]);
+  const closeSheet = useCallback(() => setSheet(null), []);
+
+  async function save(date: string, meal: string, body: PlanSlotIn) {
+    const key = slotKey(date, meal);
+    setSaving((prev) => new Set(prev).add(key));
+    try {
+      const saved = await api.putSlot(date, meal, body);
+      setSlots((prev) => {
+        const next = new Map(prev);
+        if (saved.not_cooking || saved.entries.length > 0) next.set(key, saved);
+        else next.delete(key);
+        return next;
+      });
+      setSaveError(false);
+    } catch {
+      setSaveError(true);
+    } finally {
+      setSaving((prev) => {
+        const next = new Set(prev);
+        next.delete(key);
+        return next;
+      });
+    }
+  }
+
+  const choose = (sh: Sheet, dish: number) => {
+    setSheet(null);
+    void save(sh.date, sh.meal.id, withPlacement(slots.get(slotKey(sh.date, sh.meal.id)), dish));
+  };
+  const remove = (sh: Sheet, dish: number) => {
+    setSheet(null);
+    void save(sh.date, sh.meal.id, withoutPlacement(slots.get(slotKey(sh.date, sh.meal.id)), dish));
+  };
 
   return (
     <div className="space-y-5">
@@ -209,18 +286,53 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
         <h1 className="text-2xl font-bold text-gray-900">Étkezésterv</h1>
         <RangeBar range={range} today={today} onChange={setRange} />
       </div>
-      {error && (
+      {(loadError || metaError) && (
         <p role="alert" className="text-sm text-red-600">
           {LOAD_ERROR}
         </p>
       )}
-      {!ready && !error && <p className="text-gray-500">Betöltés…</p>}
+      {saveError && (
+        <p role="alert" className="text-sm text-red-600">
+          {SAVE_ERROR}
+        </p>
+      )}
+      {!ready && !loadError && !metaError && <p className="text-gray-500">Betöltés…</p>}
       {ready && (
         <div data-testid="plan-days" className="grid grid-cols-[repeat(auto-fill,minmax(310px,1fr))] items-start gap-3.5">
           {rangeDays(range).map((date) => (
-            <DayCard key={date} date={date} today={today} meals={meals} team={team} dishes={dishes} slots={slots} />
+            <DayCard
+              key={date}
+              date={date}
+              today={today}
+              meals={meals}
+              team={team}
+              dishes={dishes}
+              slots={slots}
+              saving={saving}
+              onAdd={(d, m) => setSheet({ kind: "picker", date: d, meal: m })}
+              onOpenEntry={(d, m, dish) => setSheet({ kind: "panel", date: d, meal: m, dish })}
+            />
           ))}
         </div>
+      )}
+      {ready && sheet && (
+        <Sheet
+          weekday={dayInfo(sheet.date, today).weekday}
+          rest={`, ${dayInfo(sheet.date, today).monthDay} · ${sheet.meal.name}`}
+          onClose={closeSheet}
+        >
+          {sheet.kind === "picker" ? (
+            <DishPicker
+              date={sheet.date}
+              meal={sheet.meal}
+              dishes={dishList}
+              cachedSlots={slots}
+              onChoose={(dish) => choose(sheet, dish)}
+            />
+          ) : (
+            <DishPanel dishId={sheet.dish} dishes={dishes} onRemove={() => remove(sheet, sheet.dish)} />
+          )}
+        </Sheet>
       )}
     </div>
   );

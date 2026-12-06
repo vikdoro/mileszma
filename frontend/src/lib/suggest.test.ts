@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PlanEntry, PlanSlot, Side } from "../api/types";
-import { SUGGEST_PAGE_SIZE, SUGGEST_POOL, suggest, suggestionPage, type SuggestDish } from "./suggest";
+import { SUGGEST_PAGE_SIZE, SUGGEST_POOL, suggest, suggestionPage, suggestionReason, type SuggestDish } from "./suggest";
 
 // Fixed far-past dates keep these tests independent of the clock.
 const TARGET = { date: "2020-03-15", meal: "ebed" };
@@ -202,5 +202,17 @@ describe("suggestionPage", () => {
   it("returns an empty page for an empty list", () => {
     expect(suggestionPage([], 0)).toEqual([]);
     expect(suggestionPage([], 4)).toEqual([]);
+  });
+});
+
+// Feature 9: docs/milestones/01-meal-planner/09-dish-picker-add-and-remove.md
+describe("suggestionReason", () => {
+  it("explains a suggestion by its offset in days", () => {
+    expect(suggestionReason(null)).toBe("még nem volt");
+    expect(suggestionReason(0)).toBe("aznap is van");
+    expect(suggestionReason(-1)).toBe("1 napja volt");
+    expect(suggestionReason(-10)).toBe("10 napja volt");
+    expect(suggestionReason(1)).toBe("1 nap múlva lesz");
+    expect(suggestionReason(14)).toBe("14 nap múlva lesz");
   });
 });

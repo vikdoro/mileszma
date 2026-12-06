@@ -111,7 +111,7 @@ Depends on: 1, 3, 6.
 
 ## 9. Dish picker: add and remove
 
-Status: todo
+Status: done
 
 Open a picker on a slot with suggestions (from feature 4), a shuffle button and search over all dishes, add the chosen dish as a placement, and remove a placement from the dish's own panel, saving each change.
 
