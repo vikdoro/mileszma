@@ -39,7 +39,7 @@ def test_list_sorted_case_insensitive(client):
     rows = client.get("/api/recipes").json()
     assert [r["title"] for r in rows] == ["apple pie", "Curry", "pancakes"]
     assert rows[0]["ingredient_count"] == 2
-    assert set(rows[0]) == {"id", "title", "servings", "ingredient_count", "updated_at"}
+    assert set(rows[0]) == {"id", "title", "servings", "ingredient_count", "updated_at", "meals", "side"}
 
 
 def test_update_replaces(client):

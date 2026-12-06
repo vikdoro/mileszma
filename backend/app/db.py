@@ -16,7 +16,14 @@ CREATE TABLE IF NOT EXISTS recipes (
     servings INTEGER NOT NULL,
     steps_json TEXT NOT NULL,
     notes TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    side TEXT NOT NULL DEFAULT 'none'
+);
+CREATE TABLE IF NOT EXISTS recipe_meals (
+    recipe_id INTEGER NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    meal_id TEXT NOT NULL,
+    PRIMARY KEY (recipe_id, meal_id)
 );
 CREATE TABLE IF NOT EXISTS ingredients (
     id INTEGER PRIMARY KEY,
@@ -71,12 +78,20 @@ def connect(path: str):
         conn.close()
 
 
+def migrate(conn: sqlite3.Connection) -> None:
+    """Bring databases created before the dish fields up to date."""
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(recipes)")}
+    if "side" not in columns:
+        conn.execute("ALTER TABLE recipes ADD COLUMN side TEXT NOT NULL DEFAULT 'none'")
+
+
 class RecipeRepo:
     def __init__(self, path: str):
         self.path = path
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         with self._conn() as conn:
             conn.executescript(SCHEMA)
+            migrate(conn)
 
     def _conn(self):
         return connect(self.path)
@@ -93,20 +108,24 @@ class RecipeRepo:
     def create(self, data: RecipeIn) -> Recipe:
         with self._conn() as conn:
             cur = conn.execute(
-                "INSERT INTO recipes (title, servings, steps_json, notes, updated_at) VALUES (?, ?, ?, ?, ?)",
-                (data.title, data.servings, json.dumps(data.steps), data.notes, _now()),
+                "INSERT INTO recipes (title, servings, steps_json, notes, updated_at, side) VALUES (?, ?, ?, ?, ?, ?)",
+                (data.title, data.servings, json.dumps(data.steps), data.notes, _now(), data.side),
             )
+            self._write_meals(conn, cur.lastrowid, data.meals)
             self._write_ingredients(conn, cur.lastrowid, data.ingredients)
             return self._load(conn, cur.lastrowid)
 
     def update(self, recipe_id: int, data: RecipeIn) -> Recipe | None:
         with self._conn() as conn:
             cur = conn.execute(
-                "UPDATE recipes SET title = ?, servings = ?, steps_json = ?, notes = ?, updated_at = ? WHERE id = ?",
-                (data.title, data.servings, json.dumps(data.steps), data.notes, _now(), recipe_id),
+                "UPDATE recipes SET title = ?, servings = ?, steps_json = ?, notes = ?, updated_at = ?, side = ?"
+                " WHERE id = ?",
+                (data.title, data.servings, json.dumps(data.steps), data.notes, _now(), data.side, recipe_id),
             )
             if cur.rowcount == 0:
                 return None
+            conn.execute("DELETE FROM recipe_meals WHERE recipe_id = ?", (recipe_id,))
+            self._write_meals(conn, recipe_id, data.meals)
             conn.execute("DELETE FROM ingredients WHERE recipe_id = ?", (recipe_id,))
             self._write_ingredients(conn, recipe_id, data.ingredients)
             return self._load(conn, recipe_id)
@@ -114,6 +133,13 @@ class RecipeRepo:
     def delete(self, recipe_id: int) -> bool:
         with self._conn() as conn:
             return conn.execute("DELETE FROM recipes WHERE id = ?", (recipe_id,)).rowcount > 0
+
+    @staticmethod
+    def _write_meals(conn: sqlite3.Connection, recipe_id: int, meals: list[str]) -> None:
+        conn.executemany(
+            "INSERT INTO recipe_meals (recipe_id, position, meal_id) VALUES (?, ?, ?)",
+            [(recipe_id, pos, meal_id) for pos, meal_id in enumerate(meals)],
+        )
 
     @staticmethod
     def _write_ingredients(conn: sqlite3.Connection, recipe_id: int, ingredients: list[Ingredient]) -> None:
@@ -141,19 +167,28 @@ class RecipeRepo:
             for i in conn.execute(
                 "SELECT * FROM ingredients WHERE recipe_id = ? ORDER BY position", (recipe_id,))
         ]
+        meals = [
+            m["meal_id"]
+            for m in conn.execute(
+                "SELECT meal_id FROM recipe_meals WHERE recipe_id = ? ORDER BY position", (recipe_id,))
+        ]
         return Recipe(
             id=row["id"], title=row["title"], servings=row["servings"], steps=json.loads(row["steps_json"]),
             notes=row["notes"], ingredients=ingredients, updated_at=row["updated_at"],
+            meals=meals, side=row["side"],
         )
 
     def list(self) -> list[RecipeSummary]:
         with self._conn() as conn:
             rows = conn.execute(
-                "SELECT r.id, r.title, r.servings, r.updated_at, COUNT(i.id) AS ingredient_count"
+                "SELECT r.id, r.title, r.servings, r.updated_at, r.side, COUNT(i.id) AS ingredient_count"
                 " FROM recipes r LEFT JOIN ingredients i ON i.recipe_id = r.id"
                 " GROUP BY r.id"
             ).fetchall()
-        summaries = [RecipeSummary(**dict(row)) for row in rows]
+            meals: dict[int, list[str]] = {}
+            for m in conn.execute("SELECT recipe_id, meal_id FROM recipe_meals ORDER BY recipe_id, position"):
+                meals.setdefault(m["recipe_id"], []).append(m["meal_id"])
+        summaries = [RecipeSummary(**dict(row), meals=meals.get(row["id"], [])) for row in rows]
         return sorted(summaries, key=lambda s: s.title.lower())
 
 
@@ -210,6 +245,7 @@ class SettingsRepo:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         with connect(path) as conn:
             conn.executescript(SCHEMA)
+            migrate(conn)
         self._meals = _OrderedList(path, "meals", "m_", DEFAULT_MEALS)
         self._team = _OrderedList(path, "team", "p_", DEFAULT_TEAM)
 

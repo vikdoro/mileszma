@@ -42,6 +42,13 @@ def create_app(db_path: str, gateway: KifliGateway) -> FastAPI:
             raise HTTPException(404, "recipe_not_found")
         return recipe
 
+    def _check_meals(meals: list[str]) -> None:
+        if len(set(meals)) != len(meals):
+            raise HTTPException(422, "duplicate_meal")
+        known = {m.id for m in settings.list_meals()}
+        if any(m not in known for m in meals):
+            raise HTTPException(422, "unknown_meal")
+
     # --- Recipes -----------------------------------------------------------------------------
 
     @app.get("/api/recipes")
@@ -50,6 +57,7 @@ def create_app(db_path: str, gateway: KifliGateway) -> FastAPI:
 
     @app.post("/api/recipes", status_code=201)
     def create_recipe(body: RecipeIn) -> Recipe:
+        _check_meals(body.meals)
         return repo.create(body)
 
     @app.get("/api/recipes/{recipe_id}")
@@ -58,6 +66,7 @@ def create_app(db_path: str, gateway: KifliGateway) -> FastAPI:
 
     @app.put("/api/recipes/{recipe_id}")
     def update_recipe(recipe_id: int, body: RecipeIn) -> Recipe:
+        _check_meals(body.meals)
         recipe = repo.update(recipe_id, body)
         if recipe is None:
             raise HTTPException(404, "recipe_not_found")

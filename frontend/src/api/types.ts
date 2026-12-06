@@ -26,6 +26,8 @@ export interface Ingredient {
   kifli_product: KifliProduct | null;
 }
 
+export type Side = "none" | "is_side" | "needs_side";
+
 export interface Recipe {
   id: number;
   title: string;
@@ -33,6 +35,8 @@ export interface Recipe {
   steps: string[];
   notes: string;
   ingredients: Ingredient[];
+  meals: string[];
+  side: Side;
   updated_at: string;
 }
 
@@ -44,6 +48,8 @@ export interface RecipeSummary {
   servings: number;
   ingredient_count: number;
   updated_at: string;
+  meals: string[];
+  side: Side;
 }
 
 export interface ShoppingRequest {

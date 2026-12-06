@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
-import type { Ingredient, KifliProduct, RecipeIn, Unit } from "../api/types";
+import type { Ingredient, KifliProduct, RecipeIn, Side, Unit } from "../api/types";
 import { formatHuf, unitLabel } from "../lib/format";
 import { kifliProductUrl } from "../lib/kifli";
 
@@ -248,6 +248,9 @@ export function RecipeEditPage() {
   const [steps, setSteps] = useState("");
   const [notes, setNotes] = useState("");
   const [ingredients, setIngredients] = useState<IngredientDraft[]>([emptyDraft()]);
+  // Not editable here yet (milestone 1, feature 7); carried through so a save does not reset them.
+  const [meals, setMeals] = useState<string[]>([]);
+  const [side, setSide] = useState<Side>("none");
   const [loading, setLoading] = useState(recipeId !== null);
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -262,6 +265,8 @@ export function RecipeEditPage() {
         setSteps(r.steps.join("\n"));
         setNotes(r.notes);
         setIngredients(r.ingredients.map(toDraft));
+        setMeals(r.meals);
+        setSide(r.side);
         setLoading(false);
       },
       (e) => {
@@ -303,6 +308,8 @@ export function RecipeEditPage() {
       steps: steps.split("\n").map((s) => s.trim()).filter(Boolean),
       notes,
       ingredients: ingredients.map(fromDraft),
+      meals,
+      side,
     };
     setSaving(true);
     setError(null);

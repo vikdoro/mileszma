@@ -21,7 +21,7 @@ Depends on: none.
 
 ## 2. Dish fields: meals it suits and side
 
-Status: todo
+Status: done
 
 Extend the recipe record into a dish with an optional list of meal ids it suits and a three-way side setting (none, is a side, needs a side), with existing recipes migrated to an empty list and "none".
 

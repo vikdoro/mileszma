@@ -10,6 +10,8 @@ Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, ma
 IngredientName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 
 
+Side = Literal["none", "is_side", "needs_side"]
+
 SettingName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 
 
@@ -63,6 +65,8 @@ class RecipeIn(BaseModel):
     steps: list[str] = Field(default_factory=list)
     notes: str = ""
     ingredients: list[Ingredient] = Field(default_factory=list)
+    meals: list[str] = Field(default_factory=list)
+    side: Side = "none"
 
 
 class Recipe(RecipeIn):
@@ -76,6 +80,8 @@ class RecipeSummary(BaseModel):
     servings: int
     ingredient_count: int
     updated_at: str
+    meals: list[str]
+    side: Side
 
 
 class SettingItemIn(BaseModel):
