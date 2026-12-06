@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { api, loginUrl } from "../api/client";
+import { loginUrl } from "../api/client";
+import { useKifliStatus } from "../lib/useKifliStatus";
 
 export function KifliConnectPrompt() {
   return (
@@ -22,20 +22,7 @@ export function KifliConnectPrompt() {
 }
 
 export function KifliConnection() {
-  const [connected, setConnected] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    api.kifliStatus().then(
-      (s) => {
-        if (!cancelled) setConnected(s.connected);
-      },
-      () => {},
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const { connected } = useKifliStatus();
 
   if (connected === null) return null;
   return connected ? (

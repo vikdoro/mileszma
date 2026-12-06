@@ -135,11 +135,14 @@ describe("IngredientRow: draft out", () => {
     expect(screen.queryByRole("searchbox")).toBeNull();
   });
 
-  it("clears the linked product with 'Másik termék'", async () => {
+  // Changed by feature 6 (06-linking-kifli-products-in-the-editor.md): 'Másik termék' no longer clears the
+  // product; it opens the search and keeps the product until a new one is picked. 'Termék eltávolítása' clears it.
+  it("opens the product search with 'Másik termék' and keeps the linked product until a new one is picked", async () => {
     stubFetch();
-    const { last } = setup(draft({ name: "Joghurt", source: "kifli", kifli_product: YOGHURT }));
+    const { changes } = setup(draft({ name: "Joghurt", source: "kifli", kifli_product: YOGHURT }));
     await userEvent.click(screen.getByRole("button", { name: "Másik termék" }));
-    expect(last()).toMatchObject({ source: "kifli", kifli_product: null, name: "Joghurt" });
+    expect(changes).toHaveLength(0);
+    expect(screen.getByText("Tarka görög joghurt")).toBeInTheDocument();
     expect(screen.getByRole("searchbox", { name: "Kifli keresés: Joghurt" })).toBeInTheDocument();
   });
 

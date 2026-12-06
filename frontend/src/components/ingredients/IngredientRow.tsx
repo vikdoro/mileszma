@@ -1,5 +1,6 @@
 // Spec: docs/milestones/02-dishes-and-ingredients/05-responsive-dish-editor-layout.md
-import type { Unit } from "../../api/types";
+import { useEffect, useRef, useState } from "react";
+import type { KifliProduct, Unit } from "../../api/types";
 import { unitLabel } from "../../lib/format";
 import { type IngredientDraft, UNITS, draftLabel } from "../../lib/ingredientDraft";
 import { ProductCard } from "./ProductCard";
@@ -16,8 +17,31 @@ const FIELD = "min-h-10 rounded-md border border-gray-300 px-2.5 text-base";
 
 export function IngredientRow({ draft, index, onChange, onRemove }: IngredientRowProps) {
   const label = draftLabel(draft, index);
+  // UI state only: the old product stays in the draft while the search is open.
+  const [changing, setChanging] = useState(false);
+  // Focus moves only after a user action: search box (opened by change/remove) or the card's "Másik termék" (after pick/cancel).
+  const [focusSearch, setFocusSearch] = useState(false);
+  const focusCard = useRef(false);
+  const rowRef = useRef<HTMLLIElement>(null);
+
+  useEffect(() => {
+    if (!focusCard.current) return;
+    const button = rowRef.current?.querySelector<HTMLElement>('[data-product-action="change"]');
+    if (button) {
+      focusCard.current = false;
+      button.focus();
+    }
+  });
+
+  function pick(p: KifliProduct) {
+    onChange({ ...draft, kifli_product: p });
+    setChanging(false);
+    setFocusSearch(false);
+    focusCard.current = true;
+  }
+
   return (
-    <li className="space-y-3 rounded-lg border border-gray-200 bg-white p-3">
+    <li ref={rowRef} className="space-y-3 rounded-lg border border-gray-200 bg-white p-3">
       {/* Phone: name + remove on line 1, amount/unit/source on line 2. From sm: one line. DOM order is the tab order. */}
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
         <input
@@ -55,7 +79,13 @@ export function IngredientRow({ draft, index, onChange, onRemove }: IngredientRo
                 key={s}
                 type="button"
                 aria-pressed={draft.source === s}
-                onClick={() => onChange({ ...draft, source: s })}
+                onClick={() => {
+                  if (s === "home") {
+                    setChanging(false);
+                    setFocusSearch(false);
+                  }
+                  onChange({ ...draft, source: s });
+                }}
                 className={`min-h-10 px-3 ${draft.source === s ? "bg-green-600 text-white" : "bg-white text-gray-700 hover:bg-gray-50"}`}
               >
                 {s === "home" ? "Otthon" : "Kifli"}
@@ -72,12 +102,44 @@ export function IngredientRow({ draft, index, onChange, onRemove }: IngredientRo
           Eltávolítás
         </button>
       </div>
-      {draft.source === "kifli" &&
-        (draft.kifli_product ? (
-          <ProductCard product={draft.kifli_product} onClear={() => onChange({ ...draft, kifli_product: null })} />
-        ) : (
-          <ProductPicker label={label} onPick={(p) => onChange({ ...draft, kifli_product: p })} />
-        ))}
+      {draft.source === "kifli" && draft.kifli_product && (
+        <ProductCard
+          product={draft.kifli_product}
+          label={label}
+          onChange={
+            changing
+              ? undefined
+              : () => {
+                  setChanging(true);
+                  setFocusSearch(true);
+                }
+          }
+          onRemove={
+            changing
+              ? undefined
+              : () => {
+                  setFocusSearch(true);
+                  onChange({ ...draft, kifli_product: null });
+                }
+          }
+        />
+      )}
+      {draft.source === "kifli" && (!draft.kifli_product || changing) && (
+        <ProductPicker
+          label={label}
+          onPick={pick}
+          autoFocus={focusSearch}
+          onCancel={
+            draft.kifli_product
+              ? () => {
+                  setChanging(false);
+                  setFocusSearch(false);
+                  focusCard.current = true;
+                }
+              : undefined
+          }
+        />
+      )}
     </li>
   );
 }

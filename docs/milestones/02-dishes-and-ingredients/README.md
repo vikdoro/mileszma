@@ -69,7 +69,7 @@ Depends on: none.
 
 ## 6. Linking Kifli products in the editor
 
-Status: todo
+Status: done
 
 Rework the product search and link on an ingredient row for a phone, using the connection state: search by keyword, pick a product, see it with price, pack size and stock, change or remove it.
 
