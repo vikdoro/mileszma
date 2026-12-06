@@ -1,5 +1,6 @@
 """API and domain shapes. See docs/recipe-cart-app.md for validation rules."""
 
+import datetime as dt
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
@@ -95,6 +96,47 @@ class SettingItem(BaseModel):
 
 
 SettingItemsIn = Annotated[list[SettingItemIn], Field(min_length=1)]
+
+
+class PlanEntryIn(BaseModel):
+    leftover: bool = False
+    dish: int | None = None
+    servings: int | None = Field(default=None, ge=1)
+    cook: str | None = None
+
+    @model_validator(mode="after")
+    def _consistent(self) -> "PlanEntryIn":
+        if self.leftover:
+            if self.servings is not None or self.cook is not None:
+                raise ValueError("leftovers entries have no servings or cook")
+        elif self.dish is None:
+            raise ValueError("placements need a dish")
+        return self
+
+
+class PlanEntry(BaseModel):
+    leftover: bool
+    dish: int | None
+    servings: int | None
+    cook: str | None
+
+
+class PlanSlotIn(BaseModel):
+    not_cooking: bool = False
+    entries: list[PlanEntryIn] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _either(self) -> "PlanSlotIn":
+        if self.not_cooking and self.entries:
+            raise ValueError("a not-cooking slot has no entries")
+        return self
+
+
+class PlanSlot(BaseModel):
+    date: dt.date
+    meal: str
+    not_cooking: bool
+    entries: list[PlanEntry]
 
 
 class ShoppingSelection(BaseModel):

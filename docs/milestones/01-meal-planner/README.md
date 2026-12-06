@@ -34,7 +34,7 @@ Depends on: 1.
 
 ## 3. Meal plan API
 
-Status: todo
+Status: done
 
 Store slots keyed by date and meal id — either "not cooking" or a list of entries (placements with optional servings and cook overrides, and leftovers entries with an optional dish) — and read them back for a date range.
 

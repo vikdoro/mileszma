@@ -1,14 +1,16 @@
 import os
+from datetime import date
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel
 
-from app.db import RecipeRepo, SettingsError, SettingsRepo
+from app.db import PlanRepo, RecipeRepo, SettingsError, SettingsRepo
 from app.kifli.gateway import KifliGateway, KifliNotConnected
 from app.models import (
-    KifliProduct, Recipe, RecipeIn, RecipeSummary, SettingItem, SettingItemsIn, ShoppingPlan, ShoppingRequest,
+    KifliProduct, PlanEntry, PlanSlot, PlanSlotIn, Recipe, RecipeIn, RecipeSummary, SettingItem, SettingItemsIn,
+    ShoppingPlan, ShoppingRequest,
 )
 from app.planner import plan_shopping
 
@@ -30,6 +32,7 @@ class CartResult(BaseModel):
 def create_app(db_path: str, gateway: KifliGateway) -> FastAPI:
     repo = RecipeRepo(db_path)
     settings = SettingsRepo(db_path)
+    plan_repo = PlanRepo(db_path)
     app = FastAPI(title="Kifli recipes")
 
     @app.exception_handler(KifliNotConnected)
@@ -101,6 +104,42 @@ def create_app(db_path: str, gateway: KifliGateway) -> FastAPI:
             return settings.save_team(body)
         except SettingsError as err:
             raise HTTPException(422, str(err)) from err
+
+    # --- Plan --------------------------------------------------------------------------------
+
+    @app.get("/api/plan")
+    def get_plan(start: date, end: date) -> list[PlanSlot]:
+        if start > end:
+            raise HTTPException(422, "bad_range")
+        order = {m.id: pos for pos, m in enumerate(settings.list_meals())}
+        slots = [s for s in plan_repo.list_range(start, end) if s.meal in order]
+        return sorted(slots, key=lambda s: (s.date, order[s.meal]))
+
+    @app.put("/api/plan/{day}/{meal}")
+    def put_plan_slot(day: date, meal: str, body: PlanSlotIn) -> PlanSlot:
+        if meal not in {m.id for m in settings.list_meals()}:
+            raise HTTPException(422, "unknown_meal")
+        keys = [(e.leftover, e.dish) for e in body.entries]
+        if len(set(keys)) != len(keys):
+            raise HTTPException(422, "duplicate_entry")
+        dish_ids = [e.dish for e in body.entries if e.dish is not None]
+        dishes = repo.get_many(dish_ids)
+        if any(i not in dishes for i in dish_ids):
+            raise HTTPException(422, "unknown_dish")
+        team = settings.list_team()
+        team_ids = {p.id for p in team}
+        if any(e.cook is not None and e.cook not in team_ids for e in body.entries):
+            raise HTTPException(422, "unknown_cook")
+        main_user = team[0].id if team else None
+        entries = [
+            PlanEntry(
+                leftover=e.leftover, dish=e.dish,
+                servings=None if e.leftover or e.servings == dishes[e.dish].servings else e.servings,
+                cook=None if e.leftover or e.cook == main_user else e.cook,
+            )
+            for e in body.entries
+        ]
+        return plan_repo.save_slot(day, meal, body.not_cooking, entries)
 
     # --- Shopping ----------------------------------------------------------------------------
 

@@ -4,10 +4,12 @@ import json
 import secrets
 import sqlite3
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
-from app.models import Ingredient, KifliProduct, Recipe, RecipeIn, RecipeSummary, SettingItem, SettingItemIn
+from app.models import (
+    Ingredient, KifliProduct, PlanEntry, PlanSlot, Recipe, RecipeIn, RecipeSummary, SettingItem, SettingItemIn,
+)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS recipes (
@@ -46,6 +48,24 @@ CREATE TABLE IF NOT EXISTS team (
     position INTEGER NOT NULL,
     name TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS plan_slots (
+    date TEXT NOT NULL,
+    meal_id TEXT NOT NULL,
+    not_cooking INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (date, meal_id)
+);
+CREATE TABLE IF NOT EXISTS plan_entries (
+    id INTEGER PRIMARY KEY,
+    date TEXT NOT NULL,
+    meal_id TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    leftover INTEGER NOT NULL,
+    recipe_id INTEGER REFERENCES recipes(id) ON DELETE CASCADE,
+    servings INTEGER,
+    cook TEXT,
+    FOREIGN KEY (date, meal_id) REFERENCES plan_slots(date, meal_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS plan_entries_slot ON plan_entries(date, meal_id, position);
 """
 
 DEFAULT_MEALS = [
@@ -190,6 +210,59 @@ class RecipeRepo:
                 meals.setdefault(m["recipe_id"], []).append(m["meal_id"])
         summaries = [RecipeSummary(**dict(row), meals=meals.get(row["id"], [])) for row in rows]
         return sorted(summaries, key=lambda s: s.title.lower())
+
+
+class PlanRepo:
+    def __init__(self, path: str):
+        self.path = path
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        with connect(path) as conn:
+            conn.executescript(SCHEMA)
+            migrate(conn)
+
+    def list_range(self, start: date, end: date) -> list[PlanSlot]:
+        with connect(self.path) as conn:
+            slot_rows = conn.execute(
+                "SELECT date, meal_id, not_cooking FROM plan_slots WHERE date BETWEEN ? AND ?"
+                " ORDER BY date, meal_id",
+                (start.isoformat(), end.isoformat()),
+            ).fetchall()
+            entries: dict[tuple[str, str], list[PlanEntry]] = {}
+            for e in conn.execute(
+                "SELECT date, meal_id, leftover, recipe_id, servings, cook FROM plan_entries"
+                " WHERE date BETWEEN ? AND ? ORDER BY date, meal_id, position",
+                (start.isoformat(), end.isoformat()),
+            ):
+                entries.setdefault((e["date"], e["meal_id"]), []).append(PlanEntry(
+                    leftover=bool(e["leftover"]), dish=e["recipe_id"], servings=e["servings"], cook=e["cook"],
+                ))
+        slots = []
+        for row in slot_rows:
+            slot_entries = entries.get((row["date"], row["meal_id"]), [])
+            if not row["not_cooking"] and not slot_entries:
+                continue
+            slots.append(PlanSlot(
+                date=date.fromisoformat(row["date"]), meal=row["meal_id"],
+                not_cooking=bool(row["not_cooking"]), entries=slot_entries,
+            ))
+        return slots
+
+    def save_slot(self, day: date, meal_id: str, not_cooking: bool, entries: list[PlanEntry]) -> PlanSlot:
+        key = day.isoformat()
+        with connect(self.path) as conn:
+            conn.execute("DELETE FROM plan_slots WHERE date = ? AND meal_id = ?", (key, meal_id))
+            if not_cooking or entries:
+                conn.execute(
+                    "INSERT INTO plan_slots (date, meal_id, not_cooking) VALUES (?, ?, ?)",
+                    (key, meal_id, int(not_cooking)),
+                )
+                conn.executemany(
+                    "INSERT INTO plan_entries (date, meal_id, position, leftover, recipe_id, servings, cook)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    [(key, meal_id, pos, int(e.leftover), e.dish, e.servings, e.cook)
+                     for pos, e in enumerate(entries)],
+                )
+        return PlanSlot(date=day, meal=meal_id, not_cooking=not_cooking, entries=entries)
 
 
 class _OrderedList:
