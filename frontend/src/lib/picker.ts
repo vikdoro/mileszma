@@ -146,3 +146,14 @@ export function placementNote(entry: PlanEntry, dishServings: number | undefined
   }
   return parts.join(" · ");
 }
+
+// Feature 15: after a team save that removed people, clear the cook of cached entries whose cook left the team.
+export function withoutUnknownCooks(slots: Map<string, PlanSlot>, team: SettingItem[]): Map<string, PlanSlot> {
+  const ids = new Set(team.map((t) => t.id));
+  const next = new Map<string, PlanSlot>();
+  for (const [key, slot] of slots) {
+    const stale = slot.entries.some((e) => e.cook !== null && !ids.has(e.cook));
+    next.set(key, stale ? { ...slot, entries: slot.entries.map((e) => (e.cook !== null && !ids.has(e.cook) ? { ...e, cook: null } : e)) } : slot);
+  }
+  return next;
+}

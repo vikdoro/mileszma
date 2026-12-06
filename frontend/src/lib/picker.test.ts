@@ -3,6 +3,7 @@
 // notCookingLabel / notCookingSlot: docs/milestones/01-meal-planner/11-not-cooking.md
 // leftoversLabel / withLeftover / withoutLeftover / recentDishes / leftoverReason: docs/milestones/01-meal-planner/12-leftovers.md
 // stepServings / withServings / withCook / placementNote: docs/milestones/01-meal-planner/13-servings-and-cook-per-placement.md
+// withoutUnknownCooks: docs/milestones/01-meal-planner/15-team-setting-ui.md
 import { describe, expect, it } from "vitest";
 import type { PlanEntry, PlanSlot } from "../api/types";
 import {
@@ -26,6 +27,7 @@ import {
   withPlacement,
   withoutLeftover,
   withoutPlacement,
+  withoutUnknownCooks,
 } from "./picker";
 
 const dish = (id: number, title: string, meals: string[] = []) => ({ id, title, meals });
@@ -322,5 +324,34 @@ describe("placementNote", () => {
     expect(placementNote(place(1, { cook: "me" }), 4, TEAM)).toBe("");
     expect(placementNote(place(1, { cook: "p_gone" }), 4, TEAM)).toBe("");
     expect(placementNote(place(1, { servings: 4, cook: "p_anna" }), undefined, TEAM)).toBe("4 adag · Anna");
+  });
+});
+
+describe("withoutUnknownCooks", () => {
+  const TEAM = [
+    { id: "me", name: "Én" },
+    { id: "p_anna", name: "Anna" },
+  ];
+  const entry = (dish: number | null, cook: string | null, leftover = false): PlanEntry => ({ leftover, dish, servings: null, cook });
+
+  it("sets the cook of every entry whose cook is not in the team to null, and leaves the rest alone", () => {
+    const a: PlanSlot = { date: "2030-03-01", meal: "ebed", not_cooking: false, entries: [entry(1, "p_bela"), entry(2, "p_anna"), entry(3, null)] };
+    const b: PlanSlot = { date: "2030-03-02", meal: "vacsora", not_cooking: false, entries: [entry(4, "me")] };
+    const slots = new Map([
+      ["2030-03-01|ebed", a],
+      ["2030-03-02|vacsora", b],
+    ]);
+    const out = withoutUnknownCooks(slots, TEAM);
+    expect(out).not.toBe(slots);
+    expect([...out.keys()]).toEqual(["2030-03-01|ebed", "2030-03-02|vacsora"]);
+    expect(out.get("2030-03-01|ebed")!.entries).toEqual([entry(1, null), entry(2, "p_anna"), entry(3, null)]);
+    expect(out.get("2030-03-02|vacsora")).toEqual(b);
+    expect(a.entries[0].cook).toBe("p_bela"); // input not mutated
+  });
+
+  it("returns an equal map when every cook is known", () => {
+    const s: PlanSlot = { date: "2030-03-01", meal: "ebed", not_cooking: false, entries: [entry(1, "me"), entry(null, null, true)] };
+    const slots = new Map([["2030-03-01|ebed", s]]);
+    expect(withoutUnknownCooks(slots, TEAM)).toEqual(slots);
   });
 });

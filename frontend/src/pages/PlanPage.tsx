@@ -4,10 +4,11 @@ import { DishPanel, LeftoverPanel } from "../components/plan/DishPanel";
 import { DishPicker } from "../components/plan/DishPicker";
 import { MealsEditor } from "../components/plan/MealsEditor";
 import { Sheet } from "../components/plan/Sheet";
+import { TeamEditor } from "../components/plan/TeamEditor";
 import type { PlanEntry, PlanSlot, PlanSlotIn, Recipe, RecipeSummary, SettingItem } from "../api/types";
 import { PRESETS, dayInfo, defaultRange, fromToday, rangeDays, rangeLength, todayIso, withEnd, withPreset, withStart } from "../lib/dates";
 import type { DateRange } from "../lib/dates";
-import { leftoversLabel, newDishBody, notCookingLabel, notCookingSlot, placementNote, withCook, withLeftover, withPlacement, withServings, withoutLeftover, withoutPlacement } from "../lib/picker";
+import { leftoversLabel, newDishBody, notCookingLabel, notCookingSlot, placementNote, withCook, withLeftover, withPlacement, withServings, withoutLeftover, withoutPlacement, withoutUnknownCooks } from "../lib/picker";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const LOAD_ERROR = "A tervet nem sikerült betölteni.";
@@ -18,7 +19,7 @@ type SlotSheet =
   | { kind: "picker"; date: string; meal: SettingItem }
   | { kind: "panel"; date: string; meal: SettingItem; dish: number }
   | { kind: "leftover"; date: string; meal: SettingItem; dish: number | null };
-type Sheet = SlotSheet | { kind: "meals" };
+type Sheet = SlotSheet | { kind: "meals" } | { kind: "team" };
 
 const slotKey = (date: string, meal: string) => `${date}|${meal}`;
 
@@ -370,6 +371,12 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
     }
   };
 
+  const onTeamSaved = (saved: SettingItem[], removed: boolean) => {
+    setTeam(saved);
+    setSheet((cur) => (cur?.kind === "team" ? null : cur));
+    if (removed) setSlots((prev) => withoutUnknownCooks(prev, saved));
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
@@ -383,6 +390,15 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
               className="min-h-10 rounded-full border border-gray-300 bg-white px-3.5 text-sm font-medium text-green-700 hover:bg-gray-50"
             >
               {`Étkezések (${meals.length})`}
+            </button>
+          )}
+          {team !== null && (
+            <button
+              type="button"
+              onClick={() => setSheet({ kind: "team" })}
+              className="min-h-10 rounded-full border border-gray-300 bg-white px-3.5 text-sm font-medium text-green-700 hover:bg-gray-50"
+            >
+              {`Csapat (${team.length})`}
             </button>
           )}
         </div>
@@ -422,7 +438,12 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
           <MealsEditor meals={meals} onSaved={onMealsSaved} onCancel={closeSheet} />
         </Sheet>
       )}
-      {ready && sheet && sheet.kind !== "meals" && (
+      {ready && sheet?.kind === "team" && (
+        <Sheet title="Csapat" onClose={closeSheet}>
+          <TeamEditor team={team} onSaved={onTeamSaved} onCancel={closeSheet} />
+        </Sheet>
+      )}
+      {ready && sheet && sheet.kind !== "meals" && sheet.kind !== "team" && (
         <Sheet
           weekday={dayInfo(sheet.date, today).weekday}
           rest={`, ${dayInfo(sheet.date, today).monthDay} · ${sheet.meal.name}`}

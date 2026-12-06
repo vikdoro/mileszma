@@ -46,6 +46,7 @@ export const api = {
   deleteRecipe: (id: number) => request<void>("DELETE", `/recipes/${id}`),
   getMeals: () => request<SettingItem[]>("GET", "/settings/meals"),
   saveMeals: (items: SettingItemIn[]) => request<SettingItem[]>("PUT", "/settings/meals", items),
+  saveTeam: (items: SettingItemIn[]) => request<SettingItem[]>("PUT", "/settings/team", items),
   getTeam: () => request<SettingItem[]>("GET", "/settings/team"),
   getPlan: (start: string, end: string) => request<PlanSlot[]>("GET", `/plan?start=${start}&end=${end}`),
   putSlot: (date: string, meal: string, slot: PlanSlotIn) =>

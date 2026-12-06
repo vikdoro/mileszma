@@ -184,7 +184,7 @@ Depends on: 1, 4, 8.
 
 ## 15. Team setting UI
 
-Status: todo
+Status: done
 
 A sheet to add, rename, remove and reorder the team, the first person being the main user.
 
