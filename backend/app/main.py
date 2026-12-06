@@ -1,0 +1,155 @@
+import os
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi.responses import JSONResponse, RedirectResponse
+from pydantic import BaseModel
+
+from app.db import RecipeRepo
+from app.kifli.gateway import KifliGateway, KifliNotConnected
+from app.models import KifliProduct, Recipe, RecipeIn, RecipeSummary, ShoppingPlan, ShoppingRequest
+from app.planner import plan_shopping
+
+DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:5173")
+
+
+class Added(BaseModel):
+    product_id: int
+    packs: int
+
+
+class CartResult(BaseModel):
+    plan: ShoppingPlan
+    added: list[Added]
+    checkout_url: str
+
+
+def create_app(db_path: str, gateway: KifliGateway) -> FastAPI:
+    repo = RecipeRepo(db_path)
+    app = FastAPI(title="Kifli recipes")
+
+    @app.exception_handler(KifliNotConnected)
+    async def _not_connected(_request: Request, _exc: KifliNotConnected) -> JSONResponse:
+        return JSONResponse({"detail": "kifli_not_connected"}, status_code=409)
+
+    def _get_recipe(recipe_id: int) -> Recipe:
+        recipe = repo.get(recipe_id)
+        if recipe is None:
+            raise HTTPException(404, "recipe_not_found")
+        return recipe
+
+    # --- Recipes -----------------------------------------------------------------------------
+
+    @app.get("/api/recipes")
+    def list_recipes() -> list[RecipeSummary]:
+        return repo.list()
+
+    @app.post("/api/recipes", status_code=201)
+    def create_recipe(body: RecipeIn) -> Recipe:
+        return repo.create(body)
+
+    @app.get("/api/recipes/{recipe_id}")
+    def get_recipe(recipe_id: int) -> Recipe:
+        return _get_recipe(recipe_id)
+
+    @app.put("/api/recipes/{recipe_id}")
+    def update_recipe(recipe_id: int, body: RecipeIn) -> Recipe:
+        recipe = repo.update(recipe_id, body)
+        if recipe is None:
+            raise HTTPException(404, "recipe_not_found")
+        return recipe
+
+    @app.delete("/api/recipes/{recipe_id}", status_code=204)
+    def delete_recipe(recipe_id: int) -> Response:
+        if not repo.delete(recipe_id):
+            raise HTTPException(404, "recipe_not_found")
+        return Response(status_code=204)
+
+    # --- Shopping ----------------------------------------------------------------------------
+
+    async def _plan(req: ShoppingRequest, refresh: bool) -> ShoppingPlan:
+        recipes = repo.get_many([s.recipe_id for s in req.selections])
+        missing = [s.recipe_id for s in req.selections if s.recipe_id not in recipes]
+        if missing:
+            raise HTTPException(404, f"recipe_not_found: {missing[0]}")
+        if refresh and await gateway.is_connected():
+            ids = sorted({i.kifli_product.product_id for r in recipes.values() for i in r.ingredients
+                          if i.kifli_product})
+            fresh = await gateway.get_products(ids)
+            recipes = {rid: _with_fresh_prices(r, fresh) for rid, r in recipes.items()}
+        return plan_shopping(recipes, req)
+
+    @app.post("/api/shopping/plan")
+    async def plan(req: ShoppingRequest) -> ShoppingPlan:
+        return await _plan(req, req.refresh)
+
+    @app.post("/api/shopping/cart")
+    async def cart(req: ShoppingRequest) -> CartResult:
+        if not await gateway.is_connected():
+            raise KifliNotConnected()
+        shopping_plan = await _plan(req, refresh=True)
+        items = [(line.product_id, line.packs) for line in shopping_plan.lines if line.packs > 0]
+        if not items:
+            raise HTTPException(400, "nothing_to_order")
+        await gateway.add_to_cart(items)
+        return CartResult(
+            plan=shopping_plan,
+            added=[Added(product_id=pid, packs=packs) for pid, packs in items],
+            checkout_url=await gateway.checkout_url(),
+        )
+
+    # --- Kifli -------------------------------------------------------------------------------
+
+    @app.get("/api/kifli/status")
+    async def kifli_status() -> dict:
+        return {"connected": await gateway.is_connected()}
+
+    @app.get("/api/kifli/search")
+    async def kifli_search(q: str = Query(min_length=1)) -> list[KifliProduct]:
+        return (await gateway.search(q))[:5]
+
+    @app.get("/api/kifli/products/{product_id}")
+    async def kifli_product(product_id: int) -> KifliProduct:
+        found = (await gateway.get_products([product_id])).get(product_id)
+        if found is None:
+            raise HTTPException(404, "product_not_found")
+        return found
+
+    @app.get("/api/kifli/login")
+    async def kifli_login() -> RedirectResponse:
+        if not hasattr(gateway, "login_url"):
+            raise HTTPException(501, "login_not_supported")
+        url = await gateway.login_url()
+        return RedirectResponse(url or FRONTEND_URL, status_code=302)
+
+    @app.get("/api/kifli/callback")
+    async def kifli_callback(code: str, state: str | None = None, iss: str | None = None) -> RedirectResponse:
+        if not hasattr(gateway, "handle_callback"):
+            raise HTTPException(501, "login_not_supported")
+        await gateway.handle_callback(code, state, iss)
+        return RedirectResponse(FRONTEND_URL, status_code=302)
+
+    return app
+
+
+def _with_fresh_prices(recipe: Recipe, fresh: dict[int, KifliProduct]) -> Recipe:
+    ingredients = [
+        i.model_copy(update={"kifli_product": i.kifli_product.model_copy(update={
+            "price": fresh[i.kifli_product.product_id].price,
+            "in_stock": fresh[i.kifli_product.product_id].in_stock,
+        })})
+        if i.kifli_product and i.kifli_product.product_id in fresh else i
+        for i in recipe.ingredients
+    ]
+    return recipe.model_copy(update={"ingredients": ingredients})
+
+
+def _default_app() -> FastAPI:
+    from app.kifli.mcp_gateway import McpKifliGateway
+
+    db_path = os.environ.get("KIFLI_APP_DB", str(DATA_DIR / "app.db"))
+    return create_app(db_path, McpKifliGateway(str(DATA_DIR / "kifli_auth.json")))
+
+
+app = _default_app()

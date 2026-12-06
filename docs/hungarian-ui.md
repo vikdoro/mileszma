@@ -1,0 +1,138 @@
+# Hungarian-only UI
+
+## Goal
+
+Make the app Hungarian only. Every user-visible label, message and number format is Hungarian. Every link to Kifli opens the Hungarian site, `https://www.kifli.hu/…`, never `/en-HU/…`. Kifli's login page is requested in Hungarian too. The app is personal, so there's no language switch.
+
+## Non-goals
+
+- An i18n framework, a language switcher or message catalogues. Strings are written in Hungarian in place.
+- Translating recipe content or Kifli product data (product names are already Hungarian).
+- Changing API field names, unit codes (`pcs` stays `pcs` in the API and database) or backend error codes (`kifli_not_connected` and the like stay machine codes). Only the frontend shows text.
+- Translating the `context` strings sent to Kifli MCP tools. They're for Kifli's analytics.
+
+## Behavior
+
+### Document shell (`frontend/index.html`)
+
+- `<html lang="hu">` and `<title>Receptek</title>`.
+
+### Number and unit formatting (`frontend/src/lib/format.ts`)
+
+- `formatQuantity(amount, unit)` keeps the rules from `docs/recipe-cart-app.md` but uses a **decimal comma**, and shows `pcs` as **`db`**:
+  - `300 g`, `12,5 g`, `1 kg`, `1,5 kg`, `1,23 kg`, `250 ml`, `1,2 l`, `2 l`, `3 db`, `1500 db`
+- `formatHuf(n)` doesn't change: `1 215 Ft`, `515 Ft`, `0 Ft`.
+- New `unitLabel(unit: Unit): string` returns the display name of a unit code: `pcs` → `db`, and every other code as is (`g`, `dkg`, `kg`, `ml`, `cl`, `dl`, `l`). The editor's unit `<select>` shows `unitLabel(u)` but keeps `value={u}`.
+
+### Kifli links
+
+- Frontend `src/lib/kifli.ts`:
+  - `KIFLI_BASE = "https://www.kifli.hu"`
+  - `kifliProductUrl(productId: number): string` → `https://www.kifli.hu/<productId>`. That's Kifli's Hungarian product page, which Kifli redirects to its slug URL.
+- Backend `backend/app/kifli/urls.py`, with pure functions:
+  - `hungarian_kifli_url(url: str) -> str`: for a `kifli.hu` host (`www.kifli.hu` or `kifli.hu`), it removes a leading locale segment matching `/xx-YY` (for example `/en-HU`), ignoring case, and keeps the rest of the path, the query and the fragment. `https://www.kifli.hu/en-HU/` → `https://www.kifli.hu/`. Any other URL comes back unchanged, and a string that isn't a URL comes back as is.
+  - `with_ui_locale(url: str, locale: str = "hu") -> str`: adds the query parameter `ui_locales=<locale>` and keeps the existing parameters. If `ui_locales` is already there, it's replaced.
+- `McpKifliGateway.checkout_url()` returns `hungarian_kifli_url(extract_checkout_url(raw))`.
+- In `McpKifliGateway.login_url()`, `redirect_handler` stores `with_ui_locale(url)`, so `/api/kifli/login` redirects to Kifli's authorize URL with `ui_locales=hu`.
+- In the UI, every link to a Kifli page opens in a new tab: `target="_blank" rel="noreferrer"`.
+  - Each `ShoppingPlanView` line has a link **"Megnézem a Kiflin"** → `kifliProductUrl(line.product_id)`.
+  - The editor's chosen-product card has the same link.
+  - The checkout link is `cart.checkout_url`, which the backend has already made Hungarian.
+
+### Labels
+
+These exact strings are pinned by tests. Use them verbatim.
+
+`ShoppingPlanView`:
+
+| Where | Text |
+|---|---|
+| Kifli section heading | `Rendelés a Kifliről` |
+| Empty Kifli section | `Nincs mit rendelni.` |
+| Need | `Szükséges: <qty>` |
+| Leftover > 0 / = 0 / < 0 / null | `Marad: <qty>` / `Nem marad belőle` / `Hiányzik: <qty>` / nothing |
+| Packs input `aria-label` | `Csomagok száma: <product name>` |
+| Product link | `Megnézem a Kiflin` |
+| Warning `unknown_pack_size` | `Ismeretlen kiszerelés` |
+| Warning `unit_mismatch` | `A mértékegység nem illik a kiszereléshez` |
+| Warning `unavailable` | `Jelenleg nem kapható` |
+| Home section heading | `Otthon megvan` |
+| Home item without amount | `ízlés szerint` |
+| Total | `Összesen` |
+
+`RecipesPage`:
+
+| Where | Text |
+|---|---|
+| `<h1>` | `Receptek` |
+| Connected badge | `Kifli csatlakoztatva` |
+| Not connected | `Kifli nincs csatlakoztatva` + link `Csatlakozás` (href `/api/kifli/login`) |
+| Buttons | `Új recept`, `Bevásárlás` |
+| Empty list | `Még nincs recept.` |
+| Row meta | `<servings> adag · <ingredient_count> hozzávaló` |
+
+`errorMessage(err)` in `src/api/client.ts`:
+
+| Input | Text |
+|---|---|
+| `ApiError` detail `kifli_not_connected` | `A Kifli nincs csatlakoztatva. Csatlakoztasd a receptek oldalon.` |
+| `ApiError` detail `nothing_to_order` | `Nincs mit rendelni: minden tételnél 0 csomag van.` |
+| `ApiError` status 422 | `Néhány mező hibás. Ellenőrizd a neveket, a mennyiségeket és a mértékegységeket.` |
+| `ApiError` status 404 | `Nem található.` |
+| any other `ApiError` | `A kérés nem sikerült (<status>).` |
+| `TypeError` (a failed `fetch`) | `A szerver nem érhető el.` |
+| any other `Error` | its `message` |
+| anything else | `String(err)` |
+
+The remaining pages aren't pinned by tests, but they must use these strings:
+- **`ShoppingPage`**:
+  - `<h1>` `Bevásárlás`, link `Vissza a receptekhez`, empty state `Még nincs recept.`
+  - servings label `Adag`, with `aria-label` `Adag: <recipe title>`
+  - buttons `Tervezés` and `Hozzáadás a Kifli kosárhoz`
+  - success message `<n> termék a Kifli kosaradba került.`, link `Tovább a Kifli pénztárhoz`
+  - errors `Válassz legalább egy receptet.` and `Az adagszám legalább 1 legyen.`
+- **`RecipeEditPage`**:
+  - Headings: `Új recept` / `Recept szerkesztése`, `Betöltés…`, fields `Cím`, `Adag`, `Hozzávalók`, `Hozzávaló hozzáadása`, `Elkészítés (soronként egy lépés)`, `Megjegyzés`.
+  - Buttons: `Mentés`, `Törlés`, delete confirmation `Biztosan törlöd?` with `Igen, törlöm` / `Mégse`.
+  - Ingredient row, placeholders and labels: placeholders `Mennyiség` and `Hozzávaló`; `aria-label`s `Mennyiség: <label>`, `Mértékegység: <label>`, `Hozzávaló neve (<n>.)` and `Forrás: <label>`.
+  - Ingredient row, buttons and fallbacks: source buttons `Otthon` / `Kifli`; remove button `Eltávolítás` with `aria-label` `Eltávolítás: <label>`; the fallback label `<n>. hozzávaló`.
+  - Product search: placeholder `Keresés a Kiflin, pl. joghurt`, `aria-label` `Kifli keresés: <label>`, button `Keresés`, `Nincs találat.`, `· jelenleg nem kapható`. The product card's clear button is `Másik termék`.
+  - Validation messages:
+    - `Adj címet a receptnek.`
+    - `Az adagszám legalább 1 legyen.`
+    - `Minden hozzávalónak kell név.`
+    - `<name>: a mennyiség legyen 0-nál nagyobb.`
+    - `<name>: válassz mértékegységet.`
+    - `<name>: a Kifliről rendelt hozzávalóhoz mennyiség kell.`
+    - `<name>: válassz Kifli terméket.`
+    - Name fallback: `Egy hozzávaló`.
+- **Any string not listed:** translate it into natural, informal Hungarian (tegezés, as Kifli itself uses). No English may remain in the UI. `Kifli` and unit symbols are fine.
+
+## Design
+
+- Strings stay inline in their components. A string catalogue would be overkill for a single-language app.
+- Unit display goes through `unitLabel` and `formatQuantity`, so `pcs` never reaches the screen and the stored data is unchanged.
+- The Hungarian URL rule lives in the backend (`urls.py`), so whatever Kifli returns, the browser only ever gets Hungarian Kifli URLs. The frontend builds product URLs from the product id, which needs no locale handling.
+- `ui_locales` is the standard OIDC parameter for the login page language. `identity.kifli.hu` may ignore it, which does no harm.
+- Files to touch:
+  - Frontend: `frontend/index.html`, `src/lib/format.ts`, `src/lib/kifli.ts` (new), `src/api/client.ts`, `src/components/ShoppingPlanView.tsx`, `src/pages/{RecipesPage,ShoppingPage,RecipeEditPage}.tsx`.
+  - Backend: `backend/app/kifli/urls.py` (new), `backend/app/kifli/mcp_gateway.py`.
+- Stubs already in place, raising or throwing "not implemented": `frontend/src/lib/kifli.ts`, `unitLabel` in `frontend/src/lib/format.ts`, and `backend/app/kifli/urls.py`.
+
+## Test plan
+
+- `frontend/src/lib/format.test.ts` (updated): decimal comma, `db`, `formatHuf` unchanged, and `unitLabel` for every unit.
+- `frontend/src/lib/kifli.test.ts` (new): `kifliProductUrl`.
+- `frontend/src/api/client.test.ts` (new): every `errorMessage` row.
+- `frontend/src/components/ShoppingPlanView.test.tsx` (updated): the Hungarian labels, warnings, home items, total, the packs `aria-label`, and product links (href, new tab).
+- `frontend/src/pages/RecipesPage.test.tsx` (new): stubs `fetch`, then checks the heading, buttons, row meta, the empty state and both badge states with the `Csatlakozás` link.
+- `frontend/src/app-shell.test.ts` (new): `index.html` has `lang="hu"` and the title `Receptek`.
+- `backend/tests/test_kifli_urls.py` (new): `hungarian_kifli_url` and `with_ui_locale`.
+- `backend/tests/test_mcp_gateway_args.py` (extended): `checkout_url()` strips `/en-HU`.
+
+## Acceptance criteria
+
+- [ ] `cd backend && uv run pytest` passes.
+- [ ] `cd frontend && npm test -- --run && npm run build` passes.
+- [ ] `grep -rnE '"[A-Z][a-z]+ [a-z]+' frontend/src/pages frontend/src/components --include=*.tsx | grep -v test` shows no English UI strings. Check by eye, because Hungarian strings also match.
+- [ ] By hand: every page reads in Hungarian. "Csatlakozás" opens the Kifli login with `ui_locales=hu` in the URL. "Megnézem a Kiflin" opens `https://www.kifli.hu/<id>` in Hungarian, and the checkout link opens the Hungarian Kifli site.

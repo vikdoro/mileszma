@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Étkezésterv – prototípus</title>
+<!--
+  UI brainstorm prototype: static, hardcoded, no build step. Open the file directly.
+  Hidden prototype menu:  .  opens it (variant list + demo data reset),  1–9  jumps to a variant.
+  The file has three parts: shared state + data, the variants, and the switcher harness.
+
+  Data model this prototype assumes:
+    dish  = { id, name, servings (default, saved with the dish), fits, side }
+    team  = [{ id, name }]  people who cook; set by the user, no accounts; the first one is the main user
+    slot  = plan["YYYY-MM-DD|mealId"] = { items: [{ dish, servings?, cook? }], skip? }
+            any number of dishes per slot; servings only stored when it overrides the dish default;
+            cook only stored when it is not the main user;
+            skip = "not cooking" (handled, but nothing to shop for)
+-->
+<style>
+  :root {
+    --bg: #f6f6f3; --card: #fff; --ink: #1d211b; --mute: #6c7368; --faint: #a9aea5; --line: #e2e5dd;
+    --accent: #2f7d32; --accent-soft: #e7f2e5; --warn: #b45309; --hover: #f3f4ef;
+    --r: 10px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--bg); color: var(--ink); font: 15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; padding-bottom: 76px; }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  [hidden] { display: none !important; }
+
+  /* top bar */
+  .bar { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; padding: 14px 20px; background: var(--card); border-bottom: 1px solid var(--line); }
+  .bar h1 { font-size: 18px; margin: 0 8px 0 0; }
+  .range { display: flex; align-items: center; gap: 6px; }
+  .range input { border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; background: var(--card); }
+  .chips { display: flex; gap: 4px; }
+  .chip { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 5px 12px; }
+  .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .ghost { border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 5px 12px; }
+  .ghost:hover, .chip:not(.on):hover { background: var(--accent-soft); }
+  .spacer { flex: 1; }
+
+  main { padding: 20px; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--mute)); flex: none; }
+  .mute { color: var(--mute); font-size: 13px; }
+
+  /* ---------- agenda: one column on phones, as many day cards per row as fit on wide screens ---------- */
+  .agenda { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 14px; align-items: start; max-width: 1500px; margin: 0 auto; }
+  .day { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+  .day > header { display: flex; align-items: baseline; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  .day > header b { text-transform: capitalize; }
+  .day.today > header { background: var(--accent-soft); }
+  .day.weekend:not(.today) > header { background: #fafaf6; }
+  .day > header .cnt { margin-left: auto; font-size: 13px; color: var(--mute); }
+  .day > header .cnt.full { color: var(--accent); font-weight: 600; }
+  .row { display: flex; align-items: flex-start; gap: 10px; padding: 8px 8px 8px 14px; border-bottom: 1px solid var(--line); cursor: pointer; min-height: 44px; }
+  .row:last-child { border-bottom: 0; }
+  .row:hover { background: var(--hover); }
+  .row .ml { width: 74px; flex: none; font-size: 13px; color: var(--mute); padding-top: 5px; overflow-wrap: anywhere; }
+  .row .items { flex: 1; display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+  .row .skip { color: var(--faint); font-style: italic; padding-top: 4px; }
+  .row.empty .ml { color: var(--faint); }
+  .dish { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 4px 11px; font-size: 14px; text-align: left; }
+  .dish:hover { border-color: var(--accent); }
+  .dish small { color: var(--mute); white-space: nowrap; }
+  .add { flex: none; width: 28px; height: 28px; border: 0; border-radius: 50%; background: none; color: var(--faint); font-size: 18px; line-height: 1; }
+  .row:hover .add, .add:focus-visible { color: var(--accent); background: var(--accent-soft); }
+
+  /* ---------- summary ---------- */
+  .sum { position: fixed; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 14px; padding: 12px 20px; background: var(--card); border-top: 1px solid var(--line); z-index: 5; }
+  .sum .meter { width: 120px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; flex: none; }
+  .sum .meter i { display: block; height: 100%; background: var(--accent); }
+  .sum .txt { font-size: 14px; }
+  .sum .txt span { color: var(--mute); }
+  .primary { border: 0; background: var(--accent); color: #fff; border-radius: 8px; padding: 9px 16px; font-weight: 600; }
+  .primary:disabled { opacity: .45; cursor: default; }
+  .link { border: 0; background: none; color: var(--mute); text-decoration: underline; padding: 0; font-size: 13px; }
+
+  /* ---------- popover: dish picker and dish entry ---------- */
+  .picker { position: fixed; z-index: 20; width: 320px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.16); padding: 10px; }
+  .pk-head { font-size: 13px; color: var(--mute); margin: 0 4px 8px; }
+  .pk-head b { color: var(--ink); text-transform: capitalize; }
+  .picker input { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; margin: 4px 0 6px; }
+  .pk-list { max-height: 210px; overflow: auto; }
+  .pk-h { display: flex; align-items: center; margin: 8px 6px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--mute); }
+  .pk-h button { margin-left: auto; border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 2px 10px; font-size: 12px; text-transform: none; letter-spacing: 0; color: var(--ink); }
+  .pk-h button:hover { background: var(--accent-soft); border-color: var(--accent); }
+  .sugg { background: var(--accent-soft); border-radius: 10px; padding: 2px 4px 4px; }
+  .pk-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 8px; border: 0; border-radius: 8px; background: none; text-align: left; }
+  .pk-item:hover, .pk-item.first { background: var(--accent-soft); }
+  .sugg .pk-item:hover { background: #d5e8d2; }
+  .pk-item .r { margin-left: auto; color: var(--mute); font-size: 12px; white-space: nowrap; }
+  .pk-item .ck { margin-left: auto; color: var(--accent); }
+  .pk-foot { margin-top: 6px; width: 100%; border: 0; border-top: 1px solid var(--line); background: none; padding: 9px 8px 3px; text-align: left; color: var(--mute); }
+  .pk-foot:hover { color: var(--ink); }
+  .pk-foot.warn { color: var(--warn); }
+  .pk-empty { padding: 10px 8px; color: var(--mute); font-size: 13px; }
+  .en-title { display: flex; align-items: center; gap: 8px; font-weight: 600; margin: 2px 4px 10px; }
+  .en-row { display: flex; align-items: center; gap: 8px; margin: 0 4px 4px; }
+  .step { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-left: auto; }
+  .step button { border: 0; background: none; width: 34px; height: 32px; font-size: 16px; }
+  .step button:hover { background: var(--accent-soft); }
+  .step b { min-width: 28px; text-align: center; }
+  .cooks { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 4px 10px; }
+  .en-note { margin: 0 4px 6px; font-size: 12px; color: var(--mute); min-height: 18px; }
+
+  /* ---------- overlays ---------- */
+  .veil { position: fixed; inset: 0; background: rgba(20,24,18,.35); display: grid; place-items: center; z-index: 30; padding: 16px; }
+  .sheet { background: var(--card); border-radius: 14px; padding: 18px; width: min(420px, 100%); box-shadow: 0 20px 50px rgba(0,0,0,.25); }
+  .sheet h2 { margin: 0 0 4px; font-size: 17px; }
+  .sheet p { margin: 0 0 12px; font-size: 13px; color: var(--mute); }
+  .meal-row { display: flex; gap: 6px; margin-bottom: 6px; }
+  .meal-row input { flex: 1; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; }
+  .meal-row button { border: 1px solid var(--line); background: var(--card); border-radius: 8px; width: 36px; }
+  .sheet-actions { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
+  .var-item { display: flex; gap: 12px; align-items: flex-start; width: 100%; border: 1px solid transparent; background: none; border-radius: 10px; padding: 9px 10px; text-align: left; }
+  .var-item:hover { background: var(--hover); }
+  .var-item.on { background: var(--accent-soft); border-color: var(--accent); }
+  .var-item small { display: block; color: var(--mute); }
+  kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 1px 6px; background: var(--card); }
+
+  .toast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); background: #1d211b; color: #fff; border-radius: 999px; padding: 8px 16px; font-size: 13px; z-index: 40; opacity: 0; pointer-events: none; transition: opacity .2s; max-width: calc(100% - 24px); }
+  .toast.show { opacity: 1; }
+
+  @media (max-width: 720px) {
+    .bar { padding: 12px; } main { padding: 12px; }
+    .agenda { grid-template-columns: minmax(0, 1fr); }
+    .picker { left: 8px !important; right: 8px; top: auto !important; bottom: 8px; width: auto; }
+    .sum { padding: 10px 12px; }
+    .sum .meter, .sum .txt span, .sum .link { display: none; }
+    .primary { white-space: nowrap; }
+    .add { color: var(--accent); }
+  }
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <h1>Étkezésterv</h1>
+  <div class="range">
+    <input type="date" id="start" aria-label="Első nap">
+    <span>–</span>
+    <input type="date" id="end" aria-label="Utolsó nap">
+  </div>
+  <div class="chips" id="presets"></div>
+  <button class="ghost" id="todayBtn">Mától</button>
+  <span class="spacer"></span>
+  <button class="ghost" id="teamBtn"></button>
+  <button class="ghost" id="mealsBtn"></button>
+</header>
+
+<main id="view"></main>
+
+<footer class="sum">
+  <div class="meter"><i id="meter"></i></div>
+  <div class="txt" id="sumTxt"></div>
+  <button class="link" id="clearBtn">Terv törlése</button>
+  <span class="spacer"></span>
+  <button class="primary" id="shopBtn">Bevásárlás tervezése →</button>
+</footer>
+
+<div class="picker" id="picker" hidden></div>
+<div class="veil" id="mealsVeil" hidden><div class="sheet" id="mealsSheet"></div></div>
+<div class="veil" id="switcher" hidden><div class="sheet" id="switcherSheet"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* =====================================================================
+   1. SHARED DATA + STATE  (hardcoded)
+   ===================================================================== */
+const DEFAULT_MEALS = [
+  { id: 'reggeli', name: 'Reggeli' },
+  { id: 'tizorai', name: 'Tízórai' },
+  { id: 'ebed',    name: 'Ebéd' },
+  { id: 'uzsonna', name: 'Uzsonna' },
+  { id: 'vacsora', name: 'Vacsora' },
+];
+// [id, name, default servings, meals it suits, side dish?]
+const DISHES = [
+  ['zabkasa',  'Zabkása almával',             2, ['reggeli']],
+  ['rantotta', 'Rántotta',                    2, ['reggeli', 'vacsora']],
+  ['bundas',   'Bundás kenyér',               2, ['reggeli']],
+  ['joghurt',  'Görög joghurt granolával',    1, ['reggeli', 'tizorai', 'uzsonna']],
+  ['gyumolcs', 'Gyümölcs',                    1, ['tizorai', 'uzsonna']],
+  ['hummusz',  'Hummusz répával',             2, ['tizorai', 'uzsonna']],
+  ['batyu',    'Túrós batyu',                 2, ['tizorai', 'uzsonna']],
+  ['szendvics','Sonkás szendvics',            2, ['tizorai', 'uzsonna', 'vacsora']],
+  ['gulyas',   'Gulyásleves',                 6, ['ebed', 'vacsora']],
+  ['paprikas', 'Paprikás csirke nokedlivel',  4, ['ebed']],
+  ['lecso',    'Lecsó',                       4, ['ebed', 'vacsora']],
+  ['bolognai', 'Bolognai spagetti',           4, ['ebed', 'vacsora']],
+  ['rakott',   'Rakott krumpli',              6, ['ebed', 'vacsora']],
+  ['fozelek',  'Zöldborsófőzelék fasírttal',  4, ['ebed']],
+  ['curry',    'Csicseriborsó curry',         4, ['ebed', 'vacsora']],
+  ['csusza',   'Túrós csusza',                4, ['ebed', 'vacsora']],
+  ['lazac',    'Sült lazac salátával',        2, ['ebed', 'vacsora']],
+  ['cezar',    'Cézár saláta',                2, ['ebed', 'vacsora']],
+  ['meleg',    'Melegszendvics',              2, ['uzsonna', 'vacsora']],
+  ['kuszkusz', 'Kuszkusz',                    4, ['ebed', 'vacsora'], true],
+  ['rizs',     'Párolt rizs',                 4, ['ebed', 'vacsora'], true],
+  ['uborka',   'Uborkasaláta',                4, ['ebed', 'vacsora'], true],
+].map(([id, name, servings, fits, side], i) => ({ id, name, servings, fits, side: !!side, color: `hsl(${Math.round(i * 137.5) % 360} 55% 48%)` }));
+const DISH = Object.fromEntries(DISHES.map(d => [d.id, d]));
+const PRESETS = [3, 5, 7, 14];
+const STORE_KEY = 'kifli-proto-meal-plan-v3';
+const DEFAULT_TEAM = [{ id: 'me', name: 'Én' }, { id: 'p2', name: 'Párom' }];   // demo starts with two; the real app with one
+const SUGGEST_SHOWN = 3, SUGGEST_POOL = 9;
+
+const pad = n => String(n).padStart(2, '0');
+const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
+const diffDays = (a, b) => Math.round((parse(b) - parse(a)) / 864e5);
+const TODAY = iso(new Date());
+const fmtWdLong = new Intl.DateTimeFormat('hu-HU', { weekday: 'long' });
+const fmtMd = new Intl.DateTimeFormat('hu-HU', { month: 'short', day: 'numeric' });
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const $ = (s, r = document) => r.querySelector(s);
+
+// Demo data: ten past days (so suggestions have a history to work from) and a few planned slots.
+function seedPlan() {
+  const p = {};
+  const put = (off, meal, ...items) => { p[`${addDays(TODAY, off)}|${meal}`] = { items: items.map(i => typeof i === 'string' ? { dish: i } : i) }; };
+  const lunch = ['paprikas', 'fozelek', 'rakott', 'curry', 'bolognai', 'csusza', 'lecso', 'bolognai', 'lazac', 'paprikas'];
+  const dinner = ['cezar', 'meleg', 'rantotta', 'lecso', 'szendvics', 'cezar', 'lazac', 'meleg', 'szendvics', 'rantotta'];
+  lunch.forEach((_, i) => {
+    put(i - 10, 'reggeli', i % 2 ? 'zabkasa' : 'rantotta');
+    put(i - 10, 'ebed', lunch[i]); put(i - 10, 'vacsora', dinner[i]);
+  });
+  put(0, 'reggeli', 'zabkasa'); put(0, 'ebed', 'gulyas', 'csusza');
+  p[`${TODAY}|vacsora`] = { items: [], skip: true };
+  put(1, 'reggeli', 'joghurt'); put(1, 'ebed', { dish: 'curry', servings: 2 }, 'kuszkusz');
+  put(2, 'tizorai', 'gyumolcs'); put(3, 'vacsora', { dish: 'lazac', cook: 'p2' });
+  return p;
+}
+function freshState() {
+  return { start: TODAY, days: 5, meals: DEFAULT_MEALS.map(m => ({ ...m })), team: DEFAULT_TEAM.map(p => ({ ...p })), plan: seedPlan(), variant: 'agenda' };
+}
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(STORE_KEY));
+    if (s && s.start && Array.isArray(s.meals) && Array.isArray(s.team) && s.team.length && s.plan) return { ...freshState(), ...s };
+  } catch (e) {}
+  return freshState();
+}
+function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {} }
+
+let state = load();
+
+const key = (date, mealId) => `${date}|${mealId}`;
+const itemsAt = k => ((state.plan[k] || {}).items || []).filter(it => DISH[it.dish]);
+const isSkip = k => !!(state.plan[k] || {}).skip;
+const handled = k => isSkip(k) || itemsAt(k).length > 0;
+const servingsOf = it => it.servings || DISH[it.dish].servings;
+const cookOf = it => state.team.find(p => p.id === it.cook) || state.team[0];
+const skipLabel = () => state.team.length > 1 ? 'Nem főzünk' : 'Nem főzök';
+function days() {
+  return Array.from({ length: state.days }, (_, i) => {
+    const date = addDays(state.start, i), d = parse(date), off = diffDays(TODAY, date);
+    return {
+      date, wdLong: fmtWdLong.format(d), md: fmtMd.format(d),
+      rel: off === 0 ? 'Ma' : off === 1 ? 'Holnap' : off === -1 ? 'Tegnap' : '',
+      today: off === 0, weekend: d.getDay() === 0 || d.getDay() === 6,
+    };
+  });
+}
+const slots = () => days().flatMap(d => state.meals.map(m => key(d.date, m.id)));
+function commit() { save(); render(); }
+function addDish(k, id) {
+  const s = state.plan[k] = state.plan[k] || { items: [] };
+  s.skip = false; s.items = s.items || [];
+  if (!s.items.some(i => i.dish === id)) s.items.push({ dish: id });
+  commit();
+}
+function removeDish(k, id) {
+  const s = state.plan[k]; if (!s) return;
+  s.items = (s.items || []).filter(i => i.dish !== id);
+  if (!s.items.length && !s.skip) delete state.plan[k];
+  commit();
+}
+function setSkip(k, on) {
+  if (on) state.plan[k] = { items: [], skip: true }; else delete state.plan[k];
+  commit();
+}
+function dishesFor(mealId) {
+  const fit = DISHES.filter(d => d.fits.includes(mealId));
+  return fit.length ? { fit, rest: DISHES.filter(d => !d.fits.includes(mealId)) } : { fit: [], rest: DISHES };
+}
+
+/* Suggestion engine, first cut: among the dishes that suit this meal, prefer the ones whose nearest
+   appearance (past days or already planned days) is furthest away from this slot's date. */
+function suggest(k) {
+  const [date, mealId] = k.split('|');
+  const near = {};
+  for (const [k2, s] of Object.entries(state.plan)) {
+    if (k2 === k) continue;
+    const diff = diffDays(date, k2.split('|')[0]), dist = Math.abs(diff);
+    for (const it of s.items || []) if (!(it.dish in near) || dist < near[it.dish].dist) near[it.dish] = { dist, diff };
+  }
+  const have = new Set(itemsAt(k).map(i => i.dish));
+  const { fit, rest } = dishesFor(mealId);
+  return (fit.length ? fit : rest)
+    .filter(d => !d.side && !have.has(d.id))
+    .map(d => ({ d, n: near[d.id] }))
+    .sort((a, b) => (b.n ? b.n.dist : 1e9) - (a.n ? a.n.dist : 1e9))
+    .slice(0, SUGGEST_POOL);
+}
+const why = n => !n ? 'még nem volt' : n.diff === 0 ? 'aznap is van' : n.diff < 0 ? `${n.dist} napja volt` : `${n.dist} nap múlva lesz`;
+
+function slotTitle(k) {
+  const [date, mealId] = k.split('|'), d = parse(date), meal = state.meals.find(m => m.id === mealId);
+  return `<b>${esc(fmtWdLong.format(d))}</b>, ${esc(fmtMd.format(d))} · ${esc(meal ? meal.name : '')}`;
+}
+function chipMeta(it) {
+  const parts = [it.servings && `${it.servings} adag`, cookOf(it) !== state.team[0] && esc(cookOf(it).name)].filter(Boolean);
+  return parts.length ? `<small>${parts.join(' · ')}</small>` : '';
+}
+const dishLabel = d => `<span class="dot" style="--c:${d.color}"></span><span>${esc(d.name)}</span>`;
+
+/* ---------- shared chrome: range, meals editor, summary ---------- */
+function renderChrome() {
+  $('#start').value = state.start;
+  $('#end').value = addDays(state.start, state.days - 1);
+  $('#end').min = state.start;
+  $('#presets').innerHTML = PRESETS.map(n => `<button class="chip ${n === state.days ? 'on' : ''}" data-n="${n}">${n} nap</button>`).join('');
+  $('#mealsBtn').textContent = `Étkezések (${state.meals.length})`;
+  $('#teamBtn').textContent = `Csapat (${state.team.length})`;
+  const all = slots(), done = all.filter(handled);
+  const distinct = new Set(all.flatMap(k => itemsAt(k).map(i => i.dish))).size;
+  $('#meter').style.width = (all.length ? done.length / all.length * 100 : 0) + '%';
+  $('#sumTxt').innerHTML = `<b>${done.length} / ${all.length}</b> étkezés megtervezve <span>· ${distinct} különböző étel</span>`;
+  $('#shopBtn').disabled = !distinct;
+}
+$('#start').onchange = e => { if (e.target.value) { state.start = e.target.value; commit(); } };
+$('#end').onchange = e => {
+  if (!e.target.value) return;
+  state.days = Math.min(31, Math.max(1, diffDays(state.start, e.target.value) + 1)); commit();
+};
+$('#presets').onclick = e => { const b = e.target.closest('[data-n]'); if (b) { state.days = +b.dataset.n; commit(); } };
+$('#todayBtn').onclick = () => { state.start = TODAY; commit(); };
+$('#clearBtn').onclick = () => { slots().forEach(k => delete state.plan[k]); commit(); };
+$('#shopBtn').onclick = () => toast('A prototípusban innen menne tovább a bevásárlás.');
+
+// One small list editor for both configurable lists: state.meals and state.team.
+const EDITORS = {
+  meals: { title: 'Étkezések', desc: 'Hányszor eszel egy nap, és hogy hívod őket.', aria: 'Étkezés neve', addLabel: '+ Új étkezés',
+           make: () => ({ id: 'm' + Date.now(), name: 'Új étkezés' }), resetLabel: 'Alapértelmezett (5)', reset: () => DEFAULT_MEALS.map(m => ({ ...m })) },
+  team:  { title: 'Csapat', desc: 'Kik főznek nálatok. Az első te vagy: ha nem állítod át, minden ételt ő főz. Fiók nem kell, elég egy név.', aria: 'Név', addLabel: '+ Új ember',
+           make: () => ({ id: 'p' + Date.now(), name: 'Valaki' }) },
+};
+function openEditor(kind) {
+  const cfg = EDITORS[kind];
+  const draw = () => {
+    const list = state[kind];
+    $('#mealsSheet').innerHTML = `
+      <h2>${cfg.title}</h2>
+      <p>${cfg.desc}</p>
+      ${list.map((m, i) => `<div class="meal-row"><input value="${esc(m.name)}" data-i="${i}" aria-label="${cfg.aria}"><button data-ed-del="${i}" aria-label="Törlés" ${list.length < 2 ? 'disabled' : ''}>×</button></div>`).join('')}
+      <div class="sheet-actions">
+        <button class="ghost" data-ed-add>${cfg.addLabel}</button>
+        ${cfg.reset ? `<button class="link" data-ed-reset>${cfg.resetLabel}</button>` : ''}
+        <span class="spacer"></span>
+        <button class="primary" data-ed-close>Kész</button>
+      </div>`;
+  };
+  draw();
+  $('#mealsVeil').hidden = false;
+  $('#mealsSheet').oninput = e => {
+    const i = e.target.dataset.i;
+    if (i !== undefined) { state[kind][i].name = e.target.value; commit(); }
+  };
+  $('#mealsSheet').onclick = e => {
+    const t = e.target.dataset;
+    if (t.edDel !== undefined) state[kind].splice(+t.edDel, 1);
+    else if ('edAdd' in t) state[kind].push(cfg.make());
+    else if ('edReset' in t) state[kind] = cfg.reset();
+    else if ('edClose' in t) { $('#mealsVeil').hidden = true; return; }
+    else return;
+    commit(); draw();
+  };
+}
+$('#mealsBtn').onclick = () => openEditor('meals');
+$('#teamBtn').onclick = () => openEditor('team');
+$('#mealsVeil').onclick = e => { if (e.target === e.currentTarget) e.currentTarget.hidden = true; };
+
+/* ---------- popover: dish picker (with suggestions) and dish entry ---------- */
+const pk = $('#picker');
+function place(anchor) {
+  pk.hidden = false;
+  const r = anchor.getBoundingClientRect();
+  let top = r.bottom + 6;
+  if (top + pk.offsetHeight > innerHeight - 8) top = Math.max(8, r.top - pk.offsetHeight - 6);
+  pk.style.left = Math.max(8, Math.min(r.left, innerWidth - pk.offsetWidth - 8)) + 'px';
+  pk.style.top = top + 'px';
+}
+function closePicker() { pk.hidden = true; pk.onclick = null; }
+document.addEventListener('mousedown', e => { if (!pk.hidden && !pk.contains(e.target)) closePicker(); });
+
+function openPicker(anchor, k) {
+  const mealId = k.split('|')[1], skip = isSkip(k);
+  const have = new Set(itemsAt(k).map(i => i.dish));
+  const pool = suggest(k);
+  let off = 0;
+  pk.innerHTML = `<div class="pk-head">${slotTitle(k)}</div>
+    <div class="sugg" data-sugg></div>
+    <input placeholder="Keresés a mentett ételek között…" aria-label="Étel keresése"><div class="pk-list"></div>
+    ${skip ? '<button class="pk-foot" data-unskip>Mégis tervezek ide</button>'
+           : `<button class="pk-foot" data-skip>${skipLabel()} ekkor <span class="mute">(házon kívül, maradék…)</span></button>`}`;
+  const q = $('input', pk), list = $('.pk-list', pk), sugg = $('[data-sugg]', pk);
+  const drawSugg = () => {
+    const shown = pool.slice(off, off + SUGGEST_SHOWN);
+    sugg.hidden = !shown.length || !!q.value.trim();
+    sugg.innerHTML = `<div class="pk-h">Javaslat · rég nem volt${pool.length > SUGGEST_SHOWN ? '<button data-shuffle>↻ Keverés</button>' : ''}</div>` +
+      shown.map(({ d, n }) => `<button class="pk-item" data-dish="${d.id}">${dishLabel(d)}<span class="r">${why(n)}</span></button>`).join('');
+  };
+  const drawList = () => {
+    const term = q.value.trim().toLowerCase();
+    const hit = d => d.name.toLowerCase().includes(term);
+    const { fit, rest } = dishesFor(mealId);
+    const a = fit.filter(hit), b = rest.filter(hit);
+    let n = 0;
+    const item = d => `<button class="pk-item ${term && !n++ ? 'first' : ''}" data-dish="${d.id}">${dishLabel(d)}${have.has(d.id) ? '<span class="ck">✓</span>' : ''}</button>`;
+    list.innerHTML = (a.length && b.length ? '<div class="pk-h">Ide illik</div>' : '') + a.map(item).join('') +
+      (a.length && b.length ? '<div class="pk-h">Minden más</div>' : '') + b.map(item).join('') ||
+      '<div class="pk-empty">Nincs ilyen mentett étel.</div>';
+  };
+  const toggle = id => { closePicker(); have.has(id) ? removeDish(k, id) : addDish(k, id); };
+  drawSugg(); drawList();
+  q.oninput = () => { drawSugg(); drawList(); };
+  q.onkeydown = e => { if (e.key === 'Enter') { const b = $('.pk-item', list); if (b) toggle(b.dataset.dish); } };
+  pk.onclick = e => {
+    const t = e.target, b = t.closest('[data-dish]');
+    if (t.closest('[data-shuffle]')) { off = off + SUGGEST_SHOWN >= pool.length ? 0 : off + SUGGEST_SHOWN; drawSugg(); }
+    else if (b) toggle(b.dataset.dish);
+    else if (t.closest('[data-skip]')) { closePicker(); setSkip(k, true); }
+    else if (t.closest('[data-unskip]')) { closePicker(); setSkip(k, false); }
+  };
+  place(anchor);
+  if (innerWidth > 720) q.focus();   // on phones don't pop the keyboard over the suggestions
+}
+
+function openEntry(anchor, k, dishId) {
+  const d = DISH[dishId];
+  const draw = () => {
+    const it = itemsAt(k).find(i => i.dish === dishId);
+    if (!it) return closePicker();
+    pk.innerHTML = `<div class="pk-head">${slotTitle(k)}</div>
+      <div class="en-title">${dishLabel(d)}</div>
+      <div class="en-row"><span>Adag</span><span class="step"><button data-step="-1" aria-label="Kevesebb">−</button><b>${servingsOf(it)}</b><button data-step="1" aria-label="Több">+</button></span></div>
+      <div class="en-note">${it.servings ? `Csak erre az alkalomra. Az ételnél mentett adag: ${d.servings}. <button class="link" data-default>Visszaállítás</button>` : 'Az ételnél mentett alapértelmezett adag.'}</div>
+      ${state.team.length > 1 ? `<div class="en-row"><span>Ki főzi?</span></div><div class="cooks">${state.team.map(p =>
+        `<button class="chip ${cookOf(it) === p ? 'on' : ''}" data-cook="${p.id}">${esc(p.name)}</button>`).join('')}</div>` : ''}
+      <button class="pk-foot" data-ingredients>Hozzávalók módosítása erre az alkalomra…</button>
+      <button class="pk-foot warn" data-remove>Eltávolítás innen</button>`;
+  };
+  draw();
+  pk.onclick = e => {
+    const t = e.target, it = itemsAt(k).find(i => i.dish === dishId);
+    if (!it) return;
+    if (t.dataset.step) {
+      const n = Math.min(20, Math.max(1, servingsOf(it) + +t.dataset.step));
+      if (n === d.servings) delete it.servings; else it.servings = n;
+      commit(); draw();
+    } else if (t.dataset.cook) {
+      if (t.dataset.cook === state.team[0].id) delete it.cook; else it.cook = t.dataset.cook;
+      commit(); draw();
+    } else if ('default' in t.dataset) { delete it.servings; commit(); draw(); }
+    else if (t.closest('[data-ingredients]')) toast('Itt lehetne erre az egy alkalomra átírni a hozzávalókat.');
+    else if (t.closest('[data-remove]')) { closePicker(); removeDish(k, dishId); }
+  };
+  place(anchor);
+}
+
+let toastTimer;
+function toast(msg) {
+  const el = $('#toast'); el.textContent = msg; el.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+/* =====================================================================
+   2. VARIANTS  (each: { id, name, note, render(root) })
+   ===================================================================== */
+const VARIANTS = [
+  {
+    id: 'agenda', name: 'Napló',
+    note: 'Naponként egy kártya, étkezésenként egy sor. Egy sorba több étel is kerülhet.',
+    render(root) {
+      root.innerHTML = `<div class="agenda">${days().map(d => {
+        const n = state.meals.filter(m => handled(key(d.date, m.id))).length;
+        return `<section class="day ${d.today ? 'today' : ''} ${d.weekend ? 'weekend' : ''}">
+          <header><b>${esc(d.rel ? d.rel + ' · ' + d.wdLong : d.wdLong)}</b><span class="mute">${esc(d.md)}</span><span class="cnt ${n === state.meals.length ? 'full' : ''}">${n}/${state.meals.length}</span></header>
+          ${state.meals.map(m => {
+            const k = key(d.date, m.id), its = itemsAt(k), skip = isSkip(k);
+            return `<div class="row ${its.length || skip ? '' : 'empty'}" data-slot="${k}">
+              <span class="ml">${esc(m.name)}</span>
+              <span class="items">${skip ? `<span class="skip">${skipLabel()}</span>` : its.map(it =>
+                `<button class="dish" data-entry="${it.dish}">${dishLabel(DISH[it.dish])}${chipMeta(it)}</button>`).join('')}</span>
+              <button class="add" data-add aria-label="${esc(m.name)}, ${esc(d.md)}: étel hozzáadása">+</button>
+            </div>`;
+          }).join('')}</section>`;
+      }).join('')}</div>`;
+      root.onclick = e => {
+        const row = e.target.closest('[data-slot]');
+        if (!row) return;
+        const entry = e.target.closest('[data-entry]');
+        if (entry) openEntry(entry, row.dataset.slot, entry.dataset.entry);
+        else openPicker(e.target.closest('[data-add]') || row, row.dataset.slot);
+      };
+    },
+  },
+];
+
+/* =====================================================================
+   3. HARNESS  (hidden variant switcher; generic, reusable across prototypes)
+   ===================================================================== */
+const view = $('#view');
+function render() {
+  const v = VARIANTS.find(x => x.id === state.variant) || VARIANTS[0];
+  view.onclick = null;
+  renderChrome();
+  v.render(view);
+}
+function setVariant(id) {
+  if (!VARIANTS.some(v => v.id === id)) return;
+  closePicker();
+  state.variant = id; save();
+  try { history.replaceState(null, '', '#' + id); } catch (e) {}
+  render();
+  const i = VARIANTS.findIndex(v => v.id === id);
+  toast(`${i + 1} · ${VARIANTS[i].name}`);
+  if (!$('#switcher').hidden) drawSwitcher();
+}
+function drawSwitcher() {
+  $('#switcherSheet').innerHTML = `<h2>Alternatív felületek</h2>
+    <p><kbd>.</kbd> megnyitja / bezárja ezt a listát · a számbillentyűk közvetlenül váltanak</p>
+    ${VARIANTS.map((v, i) => `<button class="var-item ${v.id === state.variant ? 'on' : ''}" data-v="${v.id}"><kbd>${i + 1}</kbd><span><b>${esc(v.name)}</b><small>${esc(v.note)}</small></span></button>`).join('')}
+    <div class="sheet-actions"><button class="link" data-resetdemo>Demó adatok visszaállítása</button></div>`;
+}
+function toggleSwitcher(open = $('#switcher').hidden) {
+  if (open) drawSwitcher();
+  $('#switcher').hidden = !open;
+}
+$('#switcher').onclick = e => {
+  const b = e.target.closest('[data-v]');
+  if (b) { setVariant(b.dataset.v); toggleSwitcher(false); }
+  else if (e.target.closest('[data-resetdemo]')) {
+    const variant = state.variant; state = freshState(); state.variant = variant;
+    commit(); toggleSwitcher(false); toast('Demó adatok visszaállítva');
+  } else if (e.target === e.currentTarget) toggleSwitcher(false);
+};
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    if (!pk.hidden) closePicker();
+    else if (!$('#switcher').hidden) toggleSwitcher(false);
+    else if (!$('#mealsVeil').hidden) $('#mealsVeil').hidden = true;
+    return;
+  }
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === '.') { e.preventDefault(); toggleSwitcher(); }
+  else if (/^[1-9]$/.test(e.key) && VARIANTS[+e.key - 1]) setVariant(VARIANTS[+e.key - 1].id);
+});
+
+const fromHash = location.hash.slice(1);
+if (VARIANTS.some(v => v.id === fromHash)) state.variant = fromHash;
+render();
+/*BOOT*/
+</script>
+</body>
+</html>

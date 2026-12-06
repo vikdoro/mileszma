@@ -1,0 +1,162 @@
+# Project plan: meal planner with Kifli ordering
+
+This plan replaces the Goal of `docs/recipe-cart-app.md`. That document stays as the reference for how the existing backend behaves (units, recipe validation, pack maths, the Kifli gateway). `docs/hungarian-ui.md` still applies in full.
+
+## What the app is
+
+A personal web app for planning what the household eats and cooks over the coming days. You pick a range of days, and for each day and each meal you choose dishes from your saved ones. From that plan the app works out what to buy and puts it in your Kifli cart.
+
+The order of work follows the order of value: the planner is useful on its own from the first milestone, ingredients make the dishes real, and Kifli ordering closes the loop.
+
+## Principles
+
+- **Planner first.** The home screen is the meal plan, not the recipe list.
+- **Hungarian only**, as specified in `docs/hungarian-ui.md`.
+- **Responsive.** Every screen has a deliberate layout at phone width (about 390px) and on desktop.
+- **Single user, local.** No app accounts. The only login is Kifli OAuth. It runs on localhost.
+- **The prototype is the UI reference.** `prototypes/meal-plan/index.html` shows the agreed planner interface and interactions. The real app follows it unless a spec says otherwise. Its data is hardcoded and its code is not to be reused.
+- **Keep the stack.** FastAPI and SQLite in `backend/`, Vite, React and Tailwind in `frontend/`. The browser never talks to Kifli directly.
+
+## Words used in this plan
+
+| Term | Hungarian UI | Meaning |
+|---|---|---|
+| Dish | étel | Called "étel", not "recept", in the UI, and the list is "Ételek". A saved thing you can cook or eat: a name, a default number of servings, optionally the meals it suits, ingredients and steps. It is the existing `recipe` record, extended. A side such as couscous is just another dish. |
+| Meal | étkezés | A named eating occasion in the day. The list is configurable; the default is five: Reggeli, Tízórai, Ebéd, Uzsonna, Vacsora. |
+| Slot | — | One meal on one date. |
+| Placement | — | One dish put into one slot. A slot holds any number of placements. |
+| Not cooking | Nem főzök / Nem főzünk | A slot marked as handled without cooking (eating out, skipping). It counts as planned and adds nothing to the shop. |
+| Leftovers | maradék | An entry in a slot saying you eat leftovers, optionally naming which dish. It counts as planned and adds nothing to the shop. |
+| Team | csapat | The people who cook: a list of names the user types in. The first one is the main user. |
+
+## Data model the plan assumes
+
+Settled in the prototype; specs give the exact fields.
+
+- **Dish**: `title`, `servings` (the default, saved with the dish; not linked to the size of the team), `meals` (which meals it suits; may be empty, and then it is offered for every meal), `side` (one of: none, "is a side", "needs a side"), `ingredients`, `steps`, `notes`.
+- **Meals setting**: ordered list of `{id, name}`.
+- **Team setting**: ordered list of `{id, name}`, at least one.
+- **Slot**: keyed by date and meal id. Either "not cooking", or a list of entries. An entry is a placement or a leftovers entry, and a slot can mix them (leftover gulyás plus a fresh salad).
+- **Leftovers entry**: `leftover: true` and an optional `dish`. It has no servings, cook or ingredients. When it names a dish, that dish counts as having featured on that day for suggestions.
+- **Placement**: `dish`, plus optional overrides for that one occasion:
+  - `servings`, stored only when it differs from the dish default;
+  - `cook`, stored only when it is not the main user;
+  - `ingredients`, a replacement ingredient list for this occasion (milestone 2).
+- The plan has no separate history. Past days are simply slots with earlier dates.
+
+## What exists today
+
+| Area | State | Used by |
+|---|---|---|
+| Recipe storage and CRUD API (`backend/app/db.py`, `main.py`) | Built, tested | Milestone 1 extends it into dishes |
+| Units and pack-size parsing (`units.py`) | Built, tested | Milestones 2 and 3 |
+| Shopping plan maths (`planner.py`) | Built, tested; input is a hand-picked list of recipes and servings | Milestone 3 feeds it from the meal plan |
+| Kifli gateway: search, product details, cart, checkout link, OAuth (`backend/app/kifli/`) | Built, tested against fakes, checked live on 2026-11-15 | Milestones 2 and 3 |
+| Frontend: recipe list, recipe editor with Kifli product search, shopping page | Built; not designed for phones; no notion of days or meals | Reworked in milestones 1 to 3 |
+
+Before milestone 1 can be run:
+
+- The folder is not a git repository. `/milestone-run` needs one.
+- The frontend tests don't start: `frontend/node_modules` holds the x64 rollup binary on an arm64 machine. Reinstall the dependencies.
+
+## Milestone 1: Meal planner
+
+**Goal.** Plan the meals for a chosen number of days, on phone and desktop, with the plan saved in the app. Useful on its own, with no Kifli connection.
+
+**In scope**
+
+- **Plan view** as in the prototype: one card per day, one row per meal, real dates with weekday names, "Ma" and "Holnap" labels, today highlighted. Cards sit side by side on wide screens and in one column on a phone.
+- **Date range**: a start date and an end date, presets of 3, 5, 7 and 14 days, and a "from today" button. Default is five days from today. Earlier dates can be opened and edited like any other.
+- **Meals setting**: rename, add, remove and reorder meals. Starts with the five defaults.
+- **Slots hold any number of dishes.** Add from a picker with search; remove from the dish's own panel.
+- **Not cooking**: mark and unmark a slot. The label is "Nem főzök" with one person in the team and "Nem főzünk" with more.
+- **Leftovers**: add "eating leftovers" to a slot, optionally choosing which dish. When a dish is chosen, the picker offers the ones planned in the previous few days first. The entry is shown differently from a cooked dish.
+- **Servings**: each placement uses the dish's default servings and can override it for that occasion. The override shows on the dish chip.
+- **Team setting and cook**: a list of names. With more than one person, a placement can say who cooks it; the default is the main user and only a different cook is shown.
+- **Suggestions**: the picker opens with a few dishes that suit the meal and whose nearest appearance, in past or already planned days, is furthest from that date. A shuffle button shows the next few. Written as one pure function so it can be replaced later.
+- **Sides in suggestions**: a dish marked "is a side" (couscous, rice) is not suggested on its own. Once the slot holds a dish marked "needs a side" and no side yet, the suggestions switch to sides, ranked the same way. Sides can always be added by hand through search.
+- **Dishes in this milestone**: the existing recipes become dishes. A dish gets the optional list of meals it suits and the side setting; both are editable in the existing editor. A new dish can be created from the picker with just a name, and the existing editor stays reachable for the rest.
+- **Progress summary**: how many slots in the range are planned and how many different dishes.
+- **Persistence**: plan, meals and team are stored in SQLite behind the backend API.
+- **Navigation**: the plan is the home page; the dish list moves to its own route.
+
+**Out of scope**
+
+- Ingredients, Kifli search and anything about buying. The "plan shopping" button is absent or disabled.
+- Overriding ingredients for one occasion.
+- A cleverer suggestion engine.
+
+**Done when**
+
+- On a phone and on a desktop, the user can fill a five-day plan, reload the page, and find it unchanged.
+- A slot can hold two dishes, can be marked not cooking, can hold a leftovers entry with or without a dish, and a placement can carry its own servings and cook.
+- Sides are suggested only for a slot that holds a dish needing a side and has no side yet.
+- Suggestions never offer a dish already in the slot, and with a seeded history they rank a dish last eaten ten days ago above one eaten yesterday.
+- Backend and frontend test suites pass.
+
+## Milestone 2: Dishes and ingredients
+
+**Goal.** Give dishes their ingredients, linked to Kifli products where they are to be bought, in an editor that works on a phone. After this milestone every planned dish knows what it needs.
+
+**In scope**
+
+- **Dish editor rework**: title, default servings, meals it suits, ingredients, steps and notes, responsive, reached from the dish list and from a placement in the plan.
+- **Ingredients**: name, amount, unit, and whether it is at home or ordered from Kifli. The existing validation rules and units stay.
+- **Kifli product search inside the editor**: search by keyword, pick a product, and store its snapshot (name, price, image, pack size, stock) on the ingredient, using the existing search and product-details endpoints. Changing or removing the linked product.
+- **Kifli connection**: connect and see the connection state from where it is needed. Searching while not connected explains what to do instead of failing.
+- **Ingredient override for one occasion**: from a placement, change the ingredient list for that occasion only (leave one out, change an amount, swap a product) without touching the saved dish. The placement shows that it differs.
+- **Dish list**: search by name, and show at a glance which dishes still have no ingredients.
+- **Delete a dish** that is used in the plan: defined behaviour rather than a broken plan.
+
+**Out of scope**
+
+- Working out quantities across the plan, the cart, or checkout.
+- Importing recipes from URLs or from Kifli's recipe catalogue.
+- Photos and tags on dishes.
+
+**Done when**
+
+- On a phone, the user can create a dish, add an ingredient, find it on Kifli and link it, and see the saved product on reopening.
+- An ingredient override on one placement leaves the dish and its other placements unchanged.
+- With Kifli not connected, the editor still saves home ingredients and tells the user how to connect.
+- Test suites pass, with Kifli faked in tests.
+
+## Milestone 3: Kifli order
+
+**Goal.** Turn a range of the meal plan into a Kifli cart: what to buy, how many packs, what is left over, then a checkout link.
+
+**In scope**
+
+- **Shopping plan from the meal plan**: choose the days to shop for (default: from today to the end of the visible range). Every placement in those days contributes its ingredients, scaled by its servings and using its ingredient override when it has one. Slots marked not cooking and leftovers entries contribute nothing.
+- **Reuse of the existing maths**: grouping by Kifli product, pack counts, leftovers, warnings for unknown pack size, unit mismatch and out of stock, and the at-home list, as specified in `docs/recipe-cart-app.md`.
+- **Review screen**, responsive: per product the amount needed, the packs, the leftover and the cost; which dishes and days use it; a pack-count override; the total; the list of things expected at home.
+- **Dishes without ingredients** in the chosen days are listed, so nothing is silently missing from the shop.
+- **Fresh prices and stock** at review time.
+- **Add to cart and checkout link**, as today.
+- **Remember what was ordered**: placements included in an order are marked, and the next shopping plan leaves them out by default, so planning in rolling windows doesn't buy the same thing twice.
+
+**Out of scope**
+
+- Checkout, delivery slots or payment inside the app.
+- Removing or changing items already in the Kifli cart.
+- A pantry, or carrying leftovers into the next shop. Leftovers are only reported.
+- Converting between mass, volume and pieces.
+
+**Done when**
+
+- A plan with the same dish on two days and a servings override produces the right summed quantities and pack counts.
+- A not-cooking slot, a leftovers entry and an already ordered placement add nothing.
+- The user can go from the plan to a filled Kifli cart and a working checkout link, on a phone.
+- Test suites pass, with Kifli faked in tests.
+
+## Later
+
+Ideas beyond these three milestones are kept in `docs/backlog.md`.
+
+## Decisions
+
+- **Meals a dish suits**: an optional list on the dish; empty means every meal (2026-12-06).
+- **Sides** are suggested only once the slot has a main without a side. This needs the three-way side setting on the dish, because a main can be saved with its side included (paprikás csirke nokedlivel) or without (2026-12-06).
+- **Leftovers** are their own entry in a slot, with an optional dish, and are never shopped (2026-12-06).
+- **Servings** are per dish and per occasion, with no link to the team size (2026-12-06).
+- **"Étel", not "recept"**, in the UI (2026-12-06).

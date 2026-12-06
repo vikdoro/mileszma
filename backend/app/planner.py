@@ -1,0 +1,80 @@
+"""Pure shopping planning. See docs/recipe-cart-app.md#shopping-plan."""
+
+import math
+
+from app.models import HomeItem, Ingredient, KifliProduct, Recipe, ShoppingLine, ShoppingPlan, ShoppingRequest, Use
+from app.units import to_base
+
+TOLERANCE = 1e-9
+
+
+def _ceil(x: float) -> int:
+    return math.ceil(x - TOLERANCE)
+
+
+def _line(prod: KifliProduct, uses: list[Use], override: int | None) -> ShoppingLine:
+    pack = prod.pack
+    unit = pack.unit if pack else uses[0].unit
+    required = sum(u.amount for u in uses if u.unit == unit)
+    mismatch = pack is not None and any(u.unit != unit for u in uses)
+    warnings: list[str] = []
+
+    if pack is None:
+        packs = 1
+        warnings.append("unknown_pack_size")
+    elif mismatch:
+        packs = max(1, _ceil(required / pack.amount))
+        warnings.append("unit_mismatch")
+    else:
+        packs = _ceil(required / pack.amount)
+    if not prod.in_stock:
+        warnings.append("unavailable")
+
+    if override is not None:
+        packs = override
+    leftover = round(packs * pack.amount - required, 2) if pack and not mismatch else None
+
+    return ShoppingLine(
+        product_id=prod.product_id, name=prod.name, image_url=prod.image_url, price=prod.price,
+        textual_amount=prod.textual_amount, pack=pack, required=required, unit=unit, packs=packs,
+        leftover=leftover, cost=round(packs * prod.price, 2), warnings=warnings, uses=uses,
+    )
+
+
+def plan_shopping(recipes: dict[int, Recipe], req: ShoppingRequest) -> ShoppingPlan:
+    products: dict[int, KifliProduct] = {}
+    uses: dict[int, list[Use]] = {}
+    home: dict[tuple[str, str | None], HomeItem] = {}
+
+    for sel in req.selections:
+        recipe = recipes[sel.recipe_id]
+        scale = sel.servings / recipe.servings
+        for ing in recipe.ingredients:
+            amount, unit = _scaled(ing, scale)
+            if ing.source == "kifli" and ing.kifli_product:
+                pid = ing.kifli_product.product_id
+                products.setdefault(pid, ing.kifli_product)
+                uses.setdefault(pid, []).append(Use(
+                    recipe_id=recipe.id, recipe_title=recipe.title, ingredient_name=ing.name,
+                    amount=amount, unit=unit))
+            else:
+                item = home.setdefault((ing.name.strip().lower(), unit), HomeItem(
+                    name=ing.name.strip(), amount=None, unit=unit, recipe_titles=[]))
+                if amount is not None:
+                    item.amount = (item.amount or 0) + amount
+                if recipe.title not in item.recipe_titles:
+                    item.recipe_titles.append(recipe.title)
+
+    lines = sorted((_line(products[pid], u, req.pack_overrides.get(pid)) for pid, u in uses.items()),
+                   key=lambda l: l.name)
+    return ShoppingPlan(
+        lines=lines,
+        home_items=sorted(home.values(), key=lambda h: h.name.lower()),
+        total_cost=round(sum(l.cost for l in lines), 2),
+    )
+
+
+def _scaled(ing: Ingredient, scale: float) -> tuple[float | None, str | None]:
+    if ing.amount is None or ing.unit is None:
+        return None, None
+    return to_base(ing.amount * scale, ing.unit)

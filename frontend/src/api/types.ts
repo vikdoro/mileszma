@@ -1,0 +1,90 @@
+// Mirrors the JSON shapes in docs/recipe-cart-app.md.
+export type BaseUnit = "g" | "ml" | "pcs";
+export type Unit = BaseUnit | "dkg" | "kg" | "cl" | "dl" | "l";
+
+export interface Pack {
+  amount: number;
+  unit: BaseUnit;
+}
+
+export interface KifliProduct {
+  product_id: number;
+  name: string;
+  price: number;
+  image_url: string | null;
+  description: string | null;
+  textual_amount: string | null;
+  pack: Pack | null;
+  in_stock: boolean;
+}
+
+export interface Ingredient {
+  name: string;
+  amount: number | null;
+  unit: Unit | null;
+  source: "home" | "kifli";
+  kifli_product: KifliProduct | null;
+}
+
+export interface Recipe {
+  id: number;
+  title: string;
+  servings: number;
+  steps: string[];
+  notes: string;
+  ingredients: Ingredient[];
+  updated_at: string;
+}
+
+export type RecipeIn = Omit<Recipe, "id" | "updated_at">;
+
+export interface RecipeSummary {
+  id: number;
+  title: string;
+  servings: number;
+  ingredient_count: number;
+  updated_at: string;
+}
+
+export interface ShoppingRequest {
+  selections: { recipe_id: number; servings: number }[];
+  pack_overrides?: Record<number, number>;
+  refresh?: boolean;
+}
+
+export type ShoppingWarning = "unknown_pack_size" | "unit_mismatch" | "unavailable";
+
+export interface ShoppingLine {
+  product_id: number;
+  name: string;
+  image_url: string | null;
+  price: number;
+  textual_amount: string | null;
+  pack: Pack | null;
+  required: number;
+  unit: BaseUnit;
+  packs: number;
+  leftover: number | null;
+  cost: number;
+  warnings: ShoppingWarning[];
+  uses: { recipe_id: number; recipe_title: string; ingredient_name: string; amount: number; unit: BaseUnit }[];
+}
+
+export interface HomeItem {
+  name: string;
+  amount: number | null;
+  unit: BaseUnit | null;
+  recipe_titles: string[];
+}
+
+export interface ShoppingPlan {
+  lines: ShoppingLine[];
+  home_items: HomeItem[];
+  total_cost: number;
+}
+
+export interface CartResult {
+  plan: ShoppingPlan;
+  added: { product_id: number; packs: number }[];
+  checkout_url: string;
+}
