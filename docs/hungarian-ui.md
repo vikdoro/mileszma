@@ -107,8 +107,10 @@ The remaining pages aren't pinned by tests, but they must use these strings:
   - buttons `Tervezés` and `Hozzáadás a Kifli kosárhoz`
   - success message `<n> termék a Kifli kosaradba került.`, link `Tovább a Kifli pénztárhoz`
   - errors `Válassz legalább egy ételt.` and `Az adagszám legalább 1 legyen.`
+- **Plan dish panel** (`components/plan/DishPanel.tsx`): link `Étel szerkesztése` opens the dish in the editor (milestone 2 feature 9).
+- **Plan URL** (milestone 2 feature 9): the range is in the query as `?tol=<első nap>&ig=<utolsó nap>`, ISO dates.
 - **`DishEditPage`** (was `RecipeEditPage`):
-  - Headings: `Új étel` / `Étel szerkesztése`, `Betöltés…`, link `Vissza az ételekhez`, fields `Név`, `Adag`, `Hozzávaló hozzáadása`, `Elkészítés (soronként egy lépés)`, `Megjegyzés`.
+  - Headings: `Új étel` / `Étel szerkesztése`, `Betöltés…`, link `Vissza az ételekhez` (or `Vissza a tervhez` when opened from a placement's dish panel, milestone 2 feature 9), fields `Név`, `Adag`, `Hozzávaló hozzáadása`, `Elkészítés (soronként egy lépés)`, `Megjegyzés`.
   - Section headings (`h2`): `Alapadatok`, `Étkezések és köret`, `Hozzávalók`, `Elkészítés és megjegyzés`.
   - The page error and `Mentés` / `Törlés` sit in a bar fixed to the bottom of the screen.
   - Buttons: `Mentés`, `Törlés`, delete confirmation `Biztosan törlöd?` with `Igen, törlöm` / `Mégse`.

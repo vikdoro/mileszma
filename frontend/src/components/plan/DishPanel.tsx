@@ -108,6 +108,7 @@ export function DishPanel({
   onServings,
   onCook,
   onRemove,
+  returnTo,
 }: {
   dishId: number;
   dishes: Map<number, RecipeSummary>;
@@ -117,13 +118,14 @@ export function DishPanel({
   onServings: (servings: number | null) => void;
   onCook: (cook: string) => void;
   onRemove: () => void;
+  returnTo?: string;
 }) {
   const dish = dishes.get(dishId);
   return (
     <>
       <h2 className="break-words text-lg font-bold text-gray-900">{dish?.title ?? "Ismeretlen étel"}</h2>
       {dish && (
-        <Link to={`/etelek/${dish.id}`} className="mt-1 inline-block py-1 text-sm text-green-700 underline">
+        <Link to={`/etelek/${dish.id}`} state={returnTo ? { from: returnTo } : undefined} className="mt-1 inline-flex min-h-10 items-center text-sm text-green-700 underline">
           Étel szerkesztése
         </Link>
       )}

@@ -108,7 +108,7 @@ Depends on: 3, 5.
 
 ## 9. Opening the editor from a placement
 
-Status: todo
+Status: done
 
 Add an "edit dish" link in a placement's dish panel that opens the editor, and bring the user back to the same plan range after saving or cancelling.
 

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import { DishPanel, LeftoverPanel } from "../components/plan/DishPanel";
 import { DishPicker } from "../components/plan/DishPicker";
@@ -9,6 +10,7 @@ import type { PlanEntry, PlanSlot, PlanSlotIn, Recipe, RecipeSummary, SettingIte
 import { PRESETS, dayInfo, defaultRange, fromToday, rangeDays, rangeLength, todayIso, withEnd, withPreset, withStart } from "../lib/dates";
 import type { DateRange } from "../lib/dates";
 import { removedAny } from "../lib/listDraft";
+import { planPath, rangeFromSearch } from "../lib/planLink";
 import { isPlanned, planProgress } from "../lib/progress";
 import type { PlanProgress } from "../lib/progress";
 import { leftoversLabel, newDishBody, notCookingLabel, notCookingSlot, placementNote, withCook, withLeftover, withPlacement, withServings, withoutLeftover, withoutPlacement, withoutUnknownCooks } from "../lib/picker";
@@ -236,7 +238,9 @@ function DayCard({
 
 export function PlanPage({ today: todayProp }: { today?: string } = {}) {
   const today = useMemo(() => todayProp ?? todayIso(), [todayProp]);
-  const [range, setRange] = useState<DateRange>(() => defaultRange(today));
+  const [params, setParams] = useSearchParams();
+  const range = useMemo(() => rangeFromSearch(params) ?? defaultRange(today), [params, today]);
+  const setRange = (r: DateRange) => setParams({ tol: r.start, ig: r.end }, { replace: true });
   const [meals, setMeals] = useState<SettingItem[] | null>(null);
   const [team, setTeam] = useState<SettingItem[] | null>(null);
   const [dishes, setDishes] = useState<Map<number, RecipeSummary> | null>(null);
@@ -507,6 +511,7 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
               onServings={(n) => setServings(sheet, sheet.dish, n)}
               onCook={(c) => setCook(sheet, sheet.dish, c)}
               onRemove={() => remove(sheet, sheet.dish)}
+              returnTo={planPath(range)}
             />
           )}
         </Sheet>

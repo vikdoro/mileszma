@@ -1,10 +1,11 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ApiError, api, errorMessage } from "../api/client";
 import { IngredientRow } from "../components/ingredients/IngredientRow";
 import type { RecipeIn, SettingItem, Side } from "../api/types";
 import { type IngredientDraft, emptyDraft, fromDraft, ingredientsError, toDraft } from "../lib/ingredientDraft";
 import { dishInUseDates, dishInUseText } from "../lib/dishDelete";
+import { backTarget } from "../lib/planLink";
 import { DEFAULT_SERVINGS } from "../lib/picker";
 
 const PILL =
@@ -73,6 +74,7 @@ export function DishEditPage() {
   const { id } = useParams();
   const recipeId = id ? Number(id) : null;
   const navigate = useNavigate();
+  const back = backTarget(useLocation().state);
 
   const [title, setTitle] = useState("");
   const [servings, setServings] = useState(String(DEFAULT_SERVINGS));
@@ -158,7 +160,7 @@ export function DishEditPage() {
     try {
       if (recipeId === null) await api.createRecipe(body);
       else await api.updateRecipe(recipeId, body);
-      navigate("/etelek");
+      navigate(back.to);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -172,11 +174,11 @@ export function DishEditPage() {
     setError(null);
     try {
       await api.deleteRecipe(recipeId);
-      if (alive.current) navigate("/etelek");
+      if (alive.current) navigate(back.to);
     } catch (err) {
       if (!alive.current) return;
       if (err instanceof ApiError && err.status === 404) {
-        navigate("/etelek");
+        navigate(back.to);
         return;
       }
       const dates = dishInUseDates(err);
@@ -196,8 +198,8 @@ export function DishEditPage() {
     <form onSubmit={save} className="mx-auto max-w-3xl space-y-6 lg:max-w-none">
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-bold text-gray-900">{recipeId === null ? "Új étel" : "Étel szerkesztése"}</h1>
-        <Link to="/etelek" className="inline-flex min-h-10 items-center text-sm text-gray-600 underline">
-          Vissza az ételekhez
+        <Link to={back.to} className="inline-flex min-h-10 items-center text-sm text-gray-600 underline">
+          {back.label}
         </Link>
       </div>
 
