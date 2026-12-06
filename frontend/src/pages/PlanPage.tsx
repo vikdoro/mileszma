@@ -6,14 +6,14 @@ import { DishPicker } from "../components/plan/DishPicker";
 import { MealsEditor } from "../components/plan/MealsEditor";
 import { Sheet } from "../components/plan/Sheet";
 import { TeamEditor } from "../components/plan/TeamEditor";
-import type { PlanEntry, PlanSlot, PlanSlotIn, Recipe, RecipeSummary, SettingItem, SettingItemIn } from "../api/types";
+import type { Ingredient, PlanEntry, PlanSlot, PlanSlotIn, Recipe, RecipeSummary, SettingItem, SettingItemIn } from "../api/types";
 import { PRESETS, dayInfo, defaultRange, fromToday, rangeDays, rangeLength, todayIso, withEnd, withPreset, withStart } from "../lib/dates";
 import type { DateRange } from "../lib/dates";
 import { removedAny } from "../lib/listDraft";
 import { planPath, rangeFromSearch } from "../lib/planLink";
 import { isPlanned, planProgress } from "../lib/progress";
 import type { PlanProgress } from "../lib/progress";
-import { leftoversLabel, newDishBody, notCookingLabel, notCookingSlot, placementNote, withCook, withLeftover, withPlacement, withServings, withoutLeftover, withoutPlacement, withoutUnknownCooks } from "../lib/picker";
+import { leftoversLabel, newDishBody, notCookingLabel, notCookingSlot, placementNote, withCook, withIngredients, withLeftover, withPlacement, withServings, withoutLeftover, withoutPlacement, withoutUnknownCooks } from "../lib/picker";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const LOAD_ERROR = "A tervet nem sikerült betölteni.";
@@ -22,7 +22,7 @@ const CREATE_ERROR = "Az ételt nem sikerült létrehozni.";
 
 type SlotSheet =
   | { kind: "picker"; date: string; meal: SettingItem }
-  | { kind: "panel"; date: string; meal: SettingItem; dish: number }
+  | { kind: "panel"; date: string; meal: SettingItem; dish: number; editing?: boolean }
   | { kind: "leftover"; date: string; meal: SettingItem; dish: number | null };
 type Sheet = SlotSheet | { kind: "meals"; open: number } | { kind: "team"; open: number };
 
@@ -305,18 +305,21 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
       return next;
     });
 
+  const store = (key: string, saved: PlanSlot) => {
+    setSlots((prev) => {
+      const next = new Map(prev);
+      if (saved.not_cooking || saved.entries.length > 0) next.set(key, saved);
+      else next.delete(key);
+      return next;
+    });
+    setSaveError(null);
+  };
+
   // Writes the slot; the caller owns the slot's saving mark. Resolves to whether it worked.
   async function put(date: string, meal: string, body: PlanSlotIn): Promise<boolean> {
     const key = slotKey(date, meal);
     try {
-      const saved = await api.putSlot(date, meal, body);
-      setSlots((prev) => {
-        const next = new Map(prev);
-        if (saved.not_cooking || saved.entries.length > 0) next.set(key, saved);
-        else next.delete(key);
-        return next;
-      });
-      setSaveError(null);
+      store(key, await api.putSlot(date, meal, body));
       return true;
     } catch {
       setSaveError(SAVE_ERROR);
@@ -349,6 +352,16 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
   };
   const setCook = (sh: SlotSheet, dish: number, cook: string) =>
     void save(sh.date, sh.meal.id, withCook(slots.get(slotKey(sh.date, sh.meal.id)), dish, cook, team![0].id));
+  // Feature 10 (M2): unlike `put`, a failure goes back to the override editor, not to the page alert.
+  const saveIngredients = async (sh: SlotSheet, dish: number, list: Ingredient[]) => {
+    const key = slotKey(sh.date, sh.meal.id);
+    mark(key, true);
+    try {
+      store(key, await api.putSlot(sh.date, sh.meal.id, withIngredients(slotsRef.current.get(key), dish, list)));
+    } finally {
+      mark(key, false);
+    }
+  };
   const addLeftover = (sh: SlotSheet, dish: number | null) => {
     setSheet(null);
     void save(sh.date, sh.meal.id, withLeftover(slots.get(slotKey(sh.date, sh.meal.id)), dish));
@@ -481,6 +494,7 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
       )}
       {ready && sheet && sheet.kind !== "meals" && sheet.kind !== "team" && (
         <Sheet
+          wide={sheet.kind === "panel" && !!sheet.editing}
           weekday={dayInfo(sheet.date, today).weekday}
           rest={`, ${dayInfo(sheet.date, today).monthDay} · ${sheet.meal.name}`}
           onClose={closeSheet}
@@ -512,6 +526,16 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
               onCook={(c) => setCook(sheet, sheet.dish, c)}
               onRemove={() => remove(sheet, sheet.dish)}
               returnTo={planPath(range)}
+              editing={!!sheet.editing}
+              onEdit={() => setSheet({ ...sheet, editing: true })}
+              onEditDone={() =>
+                setSheet((cur) =>
+                  cur?.kind === "panel" && cur.date === sheet.date && cur.meal.id === sheet.meal.id && cur.dish === sheet.dish
+                    ? { ...cur, editing: false }
+                    : cur,
+                )
+              }
+              onSaveIngredients={(list) => saveIngredients(sheet, sheet.dish, list)}
             />
           )}
         </Sheet>

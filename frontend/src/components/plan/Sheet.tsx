@@ -6,12 +6,14 @@ export function Sheet({
   weekday,
   rest,
   title,
+  wide,
   onClose,
   children,
 }: {
   weekday?: string; // lowercase, shown bold and capitalised
   rest?: string; // e.g. ", márc. 6. · Ebéd"
   title?: string; // a plain heading instead of weekday + rest
+  wide?: boolean; // sm:max-w-2xl instead of sm:max-w-md (the override editor, M2 feature 10)
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -30,7 +32,7 @@ export function Sheet({
         role="dialog"
         aria-modal="true"
         aria-label={title ?? (weekday ?? "") + (rest ?? "")}
-        className="max-h-[85vh] w-full overflow-y-auto rounded-t-2xl bg-white px-3.5 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 shadow-xl sm:max-w-md sm:rounded-2xl"
+        className={`max-h-[85vh] w-full overflow-y-auto rounded-t-2xl bg-white px-3.5 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 shadow-xl ${wide ? "sm:max-w-2xl" : "sm:max-w-md"} sm:rounded-2xl`}
       >
         <div className="mb-2 flex items-start gap-2">
           {title ? (

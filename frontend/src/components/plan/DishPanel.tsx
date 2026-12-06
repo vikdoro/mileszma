@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
-import type { PlanEntry, RecipeSummary, SettingItem } from "../../api/types";
+import type { Ingredient, PlanEntry, RecipeSummary, SettingItem } from "../../api/types";
+import { OverrideEditor } from "./OverrideEditor";
 import { SERVINGS_MAX, stepServings } from "../../lib/picker";
 
 const STEP_BUTTON = "h-10 w-10 text-lg hover:bg-green-50 disabled:opacity-40";
@@ -109,6 +110,10 @@ export function DishPanel({
   onCook,
   onRemove,
   returnTo,
+  editing,
+  onEdit,
+  onEditDone,
+  onSaveIngredients,
 }: {
   dishId: number;
   dishes: Map<number, RecipeSummary>;
@@ -119,8 +124,20 @@ export function DishPanel({
   onCook: (cook: string) => void;
   onRemove: () => void;
   returnTo?: string;
+  editing: boolean; // the override editor replaces the controls (M2 feature 10)
+  onEdit: () => void;
+  onEditDone: () => void;
+  onSaveIngredients: (list: Ingredient[]) => Promise<void>;
 }) {
   const dish = dishes.get(dishId);
+  if (editing && dish && entry) {
+    return (
+      <>
+        <h2 className="break-words text-lg font-bold text-gray-900">{dish.title}</h2>
+        <OverrideEditor dishId={dish.id} override={entry.ingredients ?? null} busy={busy} onSave={onSaveIngredients} onDone={onEditDone} />
+      </>
+    );
+  }
   return (
     <>
       <h2 className="break-words text-lg font-bold text-gray-900">{dish?.title ?? "Ismeretlen étel"}</h2>
@@ -133,6 +150,14 @@ export function DishPanel({
         <>
           <ServingsStepper entry={entry} dish={dish} busy={busy} onServings={onServings} />
           {team.length >= 2 && <CookChoice entry={entry} team={team} busy={busy} onCook={onCook} />}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onEdit}
+            className="mt-3 min-h-10 w-full rounded-md border border-gray-300 bg-white px-3 text-sm font-medium text-green-700 hover:bg-gray-50 disabled:opacity-50"
+          >
+            Hozzávalók ennél az alkalomnál
+          </button>
         </>
       )}
       <RemoveButton onRemove={onRemove} />

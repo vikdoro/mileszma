@@ -69,6 +69,8 @@ export interface PlanEntry {
   dish: number | null;
   servings: number | null;
   cook: string | null;
+  // Placement override for this occasion (M2 feature 10). null or absent = no override; [] is an override.
+  ingredients?: Ingredient[] | null;
 }
 
 export interface PlanSlot {

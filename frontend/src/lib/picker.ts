@@ -1,7 +1,7 @@
 // Pure helpers for the dish picker and dish panel.
 // Spec: docs/milestones/01-meal-planner/09-dish-picker-add-and-remove.md
 import { diffDays } from "./dates";
-import type { PlanEntry, PlanSlot, PlanSlotIn, RecipeIn, RecipeSummary, SettingItem } from "../api/types";
+import type { Ingredient, PlanEntry, PlanSlot, PlanSlotIn, RecipeIn, RecipeSummary, SettingItem } from "../api/types";
 
 export type PickerDish = Pick<RecipeSummary, "id" | "title" | "meals">;
 
@@ -156,4 +156,10 @@ export function withoutUnknownCooks(slots: Map<string, PlanSlot>, team: SettingI
     next.set(key, stale ? { ...slot, entries: slot.entries.map((e) => (e.cook !== null && !ids.has(e.cook) ? { ...e, cook: null } : e)) } : slot);
   }
   return next;
+}
+
+// Feature 10 (M2): docs/milestones/02-dishes-and-ingredients/10-ingredient-override-for-one-occasion.md
+export function withIngredients(slot: PlanSlot | undefined, dish: number, ingredients: Ingredient[]): PlanSlotIn {
+  const entries = (slot?.entries ?? []).map((e) => (!e.leftover && e.dish === dish ? { ...e, ingredients } : { ...e }));
+  return { not_cooking: false, entries };
 }

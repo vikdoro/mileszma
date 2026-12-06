@@ -120,7 +120,7 @@ Depends on: 5.
 
 ## 10. Ingredient override for one occasion
 
-Status: todo
+Status: done
 
 In a placement's dish panel, edit the ingredient list for that occasion only: leave an ingredient out, change an amount, swap a product, add one; the saved dish is untouched.
 

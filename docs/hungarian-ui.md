@@ -107,7 +107,7 @@ The remaining pages aren't pinned by tests, but they must use these strings:
   - buttons `Tervezés` and `Hozzáadás a Kifli kosárhoz`
   - success message `<n> termék a Kifli kosaradba került.`, link `Tovább a Kifli pénztárhoz`
   - errors `Válassz legalább egy ételt.` and `Az adagszám legalább 1 legyen.`
-- **Plan dish panel** (`components/plan/DishPanel.tsx`): link `Étel szerkesztése` opens the dish in the editor (milestone 2 feature 9).
+- **Plan dish panel** (`components/plan/DishPanel.tsx`): link `Étel szerkesztése` opens the dish in the editor (milestone 2 feature 9). Button `Hozzávalók ennél az alkalomnál` opens, in the same (wider) sheet, the override editor (milestone 2 feature 10): heading `Hozzávalók ennél az alkalomnál`, hint `Csak erre az alkalomra változik, az étel hozzávalói maradnak.`, `Betöltés…`, `Nincs hozzávaló.`, `A hozzávalókat nem sikerült betölteni.`, the ingredient rows and product search as in `DishEditPage`, `Hozzávaló hozzáadása`, buttons `Mentés ennél az alkalomnál` / `Mégse`; validation messages as in `DishEditPage`; save errors via `errorMessage`.
 - **Plan URL** (milestone 2 feature 9): the range is in the query as `?tol=<első nap>&ig=<utolsó nap>`, ISO dates.
 - **`DishEditPage`** (was `RecipeEditPage`):
   - Headings: `Új étel` / `Étel szerkesztése`, `Betöltés…`, link `Vissza az ételekhez` (or `Vissza a tervhez` when opened from a placement's dish panel, milestone 2 feature 9), fields `Név`, `Adag`, `Hozzávaló hozzáadása`, `Elkészítés (soronként egy lépés)`, `Megjegyzés`.
