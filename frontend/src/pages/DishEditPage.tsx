@@ -1,9 +1,10 @@
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { api, errorMessage } from "../api/client";
+import { ApiError, api, errorMessage } from "../api/client";
 import { IngredientRow } from "../components/ingredients/IngredientRow";
 import type { RecipeIn, SettingItem, Side } from "../api/types";
 import { type IngredientDraft, emptyDraft, fromDraft, ingredientsError, toDraft } from "../lib/ingredientDraft";
+import { dishInUseDates, dishInUseText } from "../lib/dishDelete";
 import { DEFAULT_SERVINGS } from "../lib/picker";
 
 const PILL =
@@ -84,8 +85,17 @@ export function DishEditPage() {
   const [mealsFailed, setMealsFailed] = useState(false);
   const [loading, setLoading] = useState(recipeId !== null);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const alive = useRef(true);
+
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (recipeId === null) return;
@@ -127,6 +137,7 @@ export function DishEditPage() {
 
   async function save(e: FormEvent) {
     e.preventDefault();
+    if (deleting) return;
     const problem = validate();
     if (problem) {
       setError(problem);
@@ -156,15 +167,25 @@ export function DishEditPage() {
   }
 
   async function remove() {
-    if (recipeId === null) return;
+    if (recipeId === null || deleting || saving) return;
+    setDeleting(true);
+    setError(null);
     try {
       await api.deleteRecipe(recipeId);
-      navigate("/etelek");
+      if (alive.current) navigate("/etelek");
     } catch (err) {
-      setError(errorMessage(err));
+      if (!alive.current) return;
+      if (err instanceof ApiError && err.status === 404) {
+        navigate("/etelek");
+        return;
+      }
+      const dates = dishInUseDates(err);
+      setError(dates ? dishInUseText(dates) : errorMessage(err));
+      setConfirmDelete(false);
+    } finally {
+      if (alive.current) setDeleting(false);
     }
   }
-
 
   if (loading) return <p className="text-gray-500">Betöltés…</p>;
 
@@ -257,7 +278,7 @@ export function DishEditPage() {
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || deleting}
             className={`min-h-10 rounded-md bg-green-700 px-4 text-sm font-medium text-white hover:bg-green-800 disabled:opacity-50 sm:w-auto ${confirmDelete ? "" : "w-full"}`}
           >
             Mentés
@@ -269,14 +290,16 @@ export function DishEditPage() {
                 <button
                   type="button"
                   onClick={() => void remove()}
-                  className="min-h-10 rounded-md bg-red-600 px-4 text-sm font-medium text-white hover:bg-red-700"
+                  disabled={saving || deleting}
+                  className="min-h-10 rounded-md bg-red-600 px-4 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
                 >
                   Igen, törlöm
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmDelete(false)}
-                  className="inline-flex min-h-10 items-center text-sm text-gray-600 underline"
+                  disabled={deleting}
+                  className="inline-flex min-h-10 items-center text-sm text-gray-600 underline disabled:opacity-50"
                 >
                   Mégse
                 </button>
@@ -285,7 +308,8 @@ export function DishEditPage() {
               <button
                 type="button"
                 onClick={() => setConfirmDelete(true)}
-                className="min-h-10 rounded-md border border-red-300 px-4 text-sm font-medium text-red-700 hover:bg-red-50"
+                disabled={saving}
+                className="min-h-10 rounded-md border border-red-300 px-4 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
               >
                 Törlés
               </button>

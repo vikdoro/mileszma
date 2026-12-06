@@ -112,6 +112,7 @@ The remaining pages aren't pinned by tests, but they must use these strings:
   - Section headings (`h2`): `Alapadatok`, `Étkezések és köret`, `Hozzávalók`, `Elkészítés és megjegyzés`.
   - The page error and `Mentés` / `Törlés` sit in a bar fixed to the bottom of the screen.
   - Buttons: `Mentés`, `Törlés`, delete confirmation `Biztosan törlöd?` with `Igen, törlöm` / `Mégse`.
+  - Dish used on an active day (milestone 2 feature 8, `dishInUseText` in `src/lib/dishDelete.ts`): `Nem törölhető, mert be van tervezve: <dates> Előbb vedd ki a tervből.` The dates are written as in the meals sheet (`blockedText`): at most three, `dec. 10., dec. 12.`, then `és még <n> napon.` for the rest. Other delete errors use `errorMessage` (below).
   - Ingredient row strings live in `components/ingredients/IngredientRow.tsx` (product search and card in `ProductPicker.tsx` / `ProductCard.tsx` beside it).
   - Ingredient row, placeholders and labels: placeholders `Mennyiség` and `Hozzávaló`; `aria-label`s `Mennyiség: <label>`, `Mértékegység: <label>`, `Hozzávaló neve (<n>.)` and `Forrás: <label>`.
   - Ingredient row, buttons and fallbacks: source buttons `Otthon` / `Kifli`; remove button `Eltávolítás` with `aria-label` `Eltávolítás: <label>`; the fallback label `<n>. hozzávaló`.

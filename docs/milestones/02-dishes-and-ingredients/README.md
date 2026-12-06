@@ -95,7 +95,7 @@ Depends on: none.
 
 ## 8. Deleting a dish in the UI
 
-Status: todo
+Status: done
 
 Wire dish deletion in the editor to feature 3: confirm, and when the dish is used on an active day, explain why it can't be deleted and on which dates.
 
