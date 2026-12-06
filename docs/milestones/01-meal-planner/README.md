@@ -98,7 +98,7 @@ Depends on: 1, 2, 6.
 
 ## 8. Plan view and date range
 
-Status: todo
+Status: done
 
 Render the plan as in the prototype — one card per day, one row per meal from the settings, real dates with weekday names, "Ma" and "Holnap", today highlighted — with a start and end date, presets of 3, 5, 7 and 14 days and a "from today" button, showing saved slots (dishes, not cooking, leftovers, overrides) read-only.
 

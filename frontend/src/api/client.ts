@@ -1,6 +1,7 @@
 import type {
   CartResult,
   KifliProduct,
+  PlanSlot,
   Recipe,
   RecipeIn,
   RecipeSummary,
@@ -42,6 +43,8 @@ export const api = {
   updateRecipe: (id: number, recipe: RecipeIn) => request<Recipe>("PUT", `/recipes/${id}`, recipe),
   deleteRecipe: (id: number) => request<void>("DELETE", `/recipes/${id}`),
   getMeals: () => request<SettingItem[]>("GET", "/settings/meals"),
+  getTeam: () => request<SettingItem[]>("GET", "/settings/team"),
+  getPlan: (start: string, end: string) => request<PlanSlot[]>("GET", `/plan?start=${start}&end=${end}`),
 
   planShopping: (req: ShoppingRequest) => request<ShoppingPlan>("POST", "/shopping/plan", req),
   addToCart: (req: ShoppingRequest) => request<CartResult>("POST", "/shopping/cart", req),
