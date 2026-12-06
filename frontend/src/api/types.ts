@@ -52,6 +52,21 @@ export interface RecipeSummary {
   side: Side;
 }
 
+// Meal plan shapes, mirroring docs/milestones/01-meal-planner/03-meal-plan-api.md.
+export interface PlanEntry {
+  leftover: boolean;
+  dish: number | null;
+  servings: number | null;
+  cook: string | null;
+}
+
+export interface PlanSlot {
+  date: string; // YYYY-MM-DD
+  meal: string;
+  not_cooking: boolean;
+  entries: PlanEntry[];
+}
+
 export interface ShoppingRequest {
   selections: { recipe_id: number; servings: number }[];
   pack_overrides?: Record<number, number>;

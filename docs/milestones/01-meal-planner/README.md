@@ -60,7 +60,7 @@ Depends on: 1, 2, 3.
 
 ## 5. Suggestion function
 
-Status: todo
+Status: done
 
 A pure frontend (TypeScript) function that, given the dishes, the plan and a target slot, returns dishes ranked by how far their nearest appearance (past or planned, leftovers with a dish included) is from that date, filtered to dishes that suit the meal, never already in the slot, with sides only offered when the slot holds a "needs a side" dish and no side yet, and paged for the shuffle button.
 
