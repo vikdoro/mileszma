@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
-import type { Ingredient, KifliProduct, RecipeIn, Side, Unit } from "../api/types";
+import type { Ingredient, KifliProduct, RecipeIn, SettingItem, Side, Unit } from "../api/types";
 import { formatHuf, unitLabel } from "../lib/format";
 import { kifliProductUrl } from "../lib/kifli";
 
@@ -238,6 +238,68 @@ function IngredientRow({
   );
 }
 
+const PILL =
+  "flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 has-[:checked]:border-green-600 has-[:checked]:bg-green-50";
+
+const SIDE_OPTIONS: { value: Side; label: string }[] = [
+  { value: "none", label: "Egyik sem" },
+  { value: "is_side", label: "Ez egy köret" },
+  { value: "needs_side", label: "Köret kell mellé" },
+];
+
+function MealsField({
+  options,
+  failed,
+  selected,
+  onToggle,
+}: {
+  options: SettingItem[] | null;
+  failed: boolean;
+  selected: string[];
+  onToggle: (id: string) => void;
+}) {
+  const anyTicked = options !== null && options.some((m) => selected.includes(m.id));
+  return (
+    <fieldset className="space-y-2">
+      <legend className="text-sm font-medium text-gray-700">Étkezések</legend>
+      <p className="text-sm text-gray-500">Melyik étkezésekhez illik? Ha egyiket sem jelölöd be, mindegyikhez.</p>
+      {failed ? (
+        <p className="text-sm text-red-600">Az étkezéseket nem sikerült betölteni.</p>
+      ) : options === null ? (
+        <p className="text-sm text-gray-500">Betöltés…</p>
+      ) : (
+        <>
+          <div className="flex flex-wrap gap-2">
+            {options.map((m) => (
+              <label key={m.id} className={PILL}>
+                <input type="checkbox" checked={selected.includes(m.id)} onChange={() => onToggle(m.id)} />
+                {m.name}
+              </label>
+            ))}
+          </div>
+          {!anyTicked && <p className="text-sm text-gray-500">Minden étkezéshez illik.</p>}
+        </>
+      )}
+    </fieldset>
+  );
+}
+
+function SideField({ value, onChange }: { value: Side; onChange: (s: Side) => void }) {
+  return (
+    <fieldset className="space-y-2">
+      <legend className="text-sm font-medium text-gray-700">Köret</legend>
+      <div className="flex flex-wrap gap-2">
+        {SIDE_OPTIONS.map((o) => (
+          <label key={o.value} className={PILL}>
+            <input type="radio" name="side" checked={value === o.value} onChange={() => onChange(o.value)} />
+            {o.label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 export function DishEditPage() {
   const { id } = useParams();
   const recipeId = id ? Number(id) : null;
@@ -248,9 +310,10 @@ export function DishEditPage() {
   const [steps, setSteps] = useState("");
   const [notes, setNotes] = useState("");
   const [ingredients, setIngredients] = useState<IngredientDraft[]>([emptyDraft()]);
-  // Not editable here yet (milestone 1, feature 7); carried through so a save does not reset them.
   const [meals, setMeals] = useState<string[]>([]);
   const [side, setSide] = useState<Side>("none");
+  const [mealOptions, setMealOptions] = useState<SettingItem[] | null>(null);
+  const [mealsFailed, setMealsFailed] = useState(false);
   const [loading, setLoading] = useState(recipeId !== null);
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -275,6 +338,14 @@ export function DishEditPage() {
       },
     );
   }, [recipeId]);
+
+  useEffect(() => {
+    api.getMeals().then(setMealOptions, () => setMealsFailed(true));
+  }, []);
+
+  function toggleMeal(mealId: string) {
+    setMeals((list) => (list.includes(mealId) ? list.filter((m) => m !== mealId) : [...list, mealId]));
+  }
 
   function updateIngredient(key: number, d: IngredientDraft) {
     setIngredients((list) => list.map((i) => (i.key === key ? d : i)));
@@ -308,7 +379,8 @@ export function DishEditPage() {
       steps: steps.split("\n").map((s) => s.trim()).filter(Boolean),
       notes,
       ingredients: ingredients.map(fromDraft),
-      meals,
+      // In the meals setting's order; ids no longer in the setting are dropped. Unloaded: keep as loaded.
+      meals: mealOptions ? mealOptions.filter((m) => meals.includes(m.id)).map((m) => m.id) : meals,
       side,
     };
     setSaving(true);
@@ -366,6 +438,10 @@ export function DishEditPage() {
           />
         </label>
       </div>
+
+      <MealsField options={mealOptions} failed={mealsFailed} selected={meals} onToggle={toggleMeal} />
+
+      <SideField value={side} onChange={setSide} />
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-gray-900">Hozzávalók</h2>

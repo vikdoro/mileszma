@@ -96,6 +96,8 @@ The remaining pages aren't pinned by tests, but they must use these strings:
   - Buttons: `Mentés`, `Törlés`, delete confirmation `Biztosan törlöd?` with `Igen, törlöm` / `Mégse`.
   - Ingredient row, placeholders and labels: placeholders `Mennyiség` and `Hozzávaló`; `aria-label`s `Mennyiség: <label>`, `Mértékegység: <label>`, `Hozzávaló neve (<n>.)` and `Forrás: <label>`.
   - Ingredient row, buttons and fallbacks: source buttons `Otthon` / `Kifli`; remove button `Eltávolítás` with `aria-label` `Eltávolítás: <label>`; the fallback label `<n>. hozzávaló`.
+  - Meals it suits (milestone 1 feature 7): fieldset legend `Étkezések`, hint `Melyik étkezésekhez illik? Ha egyiket sem jelölöd be, mindegyikhez.`, one checkbox per meal labelled with the meal's name, `Minden étkezéshez illik.` when none is ticked, `Betöltés…` while loading, `Az étkezéseket nem sikerült betölteni.` on error.
+  - Side (milestone 1 feature 7): fieldset legend `Köret`, radios `Egyik sem` / `Ez egy köret` / `Köret kell mellé`.
   - Product search: placeholder `Keresés a Kiflin, pl. joghurt`, `aria-label` `Kifli keresés: <label>`, button `Keresés`, `Nincs találat.`, `· jelenleg nem kapható`. The product card's clear button is `Másik termék`.
   - Validation messages:
     - `Adj nevet az ételnek.`

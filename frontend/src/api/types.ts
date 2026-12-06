@@ -26,6 +26,11 @@ export interface Ingredient {
   kifli_product: KifliProduct | null;
 }
 
+export interface SettingItem {
+  id: string;
+  name: string;
+}
+
 export type Side = "none" | "is_side" | "needs_side";
 
 export interface Recipe {

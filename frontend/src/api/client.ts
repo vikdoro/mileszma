@@ -1,4 +1,13 @@
-import type { CartResult, KifliProduct, Recipe, RecipeIn, RecipeSummary, ShoppingPlan, ShoppingRequest } from "./types";
+import type {
+  CartResult,
+  KifliProduct,
+  Recipe,
+  RecipeIn,
+  RecipeSummary,
+  SettingItem,
+  ShoppingPlan,
+  ShoppingRequest,
+} from "./types";
 
 const BASE = "/api";
 
@@ -32,6 +41,7 @@ export const api = {
   createRecipe: (recipe: RecipeIn) => request<Recipe>("POST", "/recipes", recipe),
   updateRecipe: (id: number, recipe: RecipeIn) => request<Recipe>("PUT", `/recipes/${id}`, recipe),
   deleteRecipe: (id: number) => request<void>("DELETE", `/recipes/${id}`),
+  getMeals: () => request<SettingItem[]>("GET", "/settings/meals"),
 
   planShopping: (req: ShoppingRequest) => request<ShoppingPlan>("POST", "/shopping/plan", req),
   addToCart: (req: ShoppingRequest) => request<CartResult>("POST", "/shopping/cart", req),

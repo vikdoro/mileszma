@@ -86,7 +86,7 @@ Depends on: none.
 
 ## 7. Dish editor: meals and side
 
-Status: todo
+Status: done
 
 Add the "meals it suits" choice and the side setting to the existing dish editor, using the meals from the settings.
 

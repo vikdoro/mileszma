@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { ApiError, errorMessage } from "./client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ApiError, api, errorMessage } from "./client";
 
 describe("errorMessage", () => {
   it.each([
@@ -14,5 +14,24 @@ describe("errorMessage", () => {
     ["oops", "oops"],
   ])("%s", (err, expected) => {
     expect(errorMessage(err)).toBe(expected);
+  });
+});
+
+describe("api.getMeals", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("reads the meals setting with GET /api/settings/meals", async () => {
+    const meals = [{ id: "reggeli", name: "Reggeli" }, { id: "m_1a2b3c4d", name: "Éjféli nasi" }];
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify(meals), { status: 200, headers: { "Content-Type": "application/json" } }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(api.getMeals()).resolves.toEqual(meals);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit | undefined];
+    expect(url).toBe("/api/settings/meals");
+    expect(init?.method ?? "GET").toBe("GET");
   });
 });
