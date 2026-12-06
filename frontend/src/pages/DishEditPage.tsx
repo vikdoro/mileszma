@@ -238,7 +238,7 @@ function IngredientRow({
   );
 }
 
-export function RecipeEditPage() {
+export function DishEditPage() {
   const { id } = useParams();
   const recipeId = id ? Number(id) : null;
   const navigate = useNavigate();
@@ -281,7 +281,7 @@ export function RecipeEditPage() {
   }
 
   function validate(): string | null {
-    if (!title.trim()) return "Adj címet a receptnek.";
+    if (!title.trim()) return "Adj nevet az ételnek.";
     if (!(Number.parseInt(servings, 10) >= 1)) return "Az adagszám legalább 1 legyen.";
     for (const d of ingredients) {
       const name = d.name.trim() || "Egy hozzávaló";
@@ -316,7 +316,7 @@ export function RecipeEditPage() {
     try {
       if (recipeId === null) await api.createRecipe(body);
       else await api.updateRecipe(recipeId, body);
-      navigate("/");
+      navigate("/etelek");
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -328,7 +328,7 @@ export function RecipeEditPage() {
     if (recipeId === null) return;
     try {
       await api.deleteRecipe(recipeId);
-      navigate("/");
+      navigate("/etelek");
     } catch (err) {
       setError(errorMessage(err));
     }
@@ -337,17 +337,17 @@ export function RecipeEditPage() {
   if (loading) return <p className="text-gray-500">Betöltés…</p>;
 
   return (
-    <form onSubmit={save} className="space-y-6">
+    <form onSubmit={save} className="mx-auto max-w-3xl space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold text-gray-900">{recipeId === null ? "Új recept" : "Recept szerkesztése"}</h1>
-        <Link to="/" className="text-sm text-gray-600 underline">
-          Vissza a receptekhez
+        <h1 className="text-2xl font-bold text-gray-900">{recipeId === null ? "Új étel" : "Étel szerkesztése"}</h1>
+        <Link to="/etelek" className="text-sm text-gray-600 underline">
+          Vissza az ételekhez
         </Link>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-[1fr_8rem]">
         <label className="block text-sm font-medium text-gray-700">
-          Cím
+          Név
           <input
             value={title}
             onChange={(e) => setTitle(e.target.value)}

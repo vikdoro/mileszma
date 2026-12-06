@@ -3,7 +3,7 @@ import { ApiError, errorMessage } from "./client";
 
 describe("errorMessage", () => {
   it.each([
-    [new ApiError(409, "kifli_not_connected"), "A Kifli nincs csatlakoztatva. Csatlakoztasd a receptek oldalon."],
+    [new ApiError(409, "kifli_not_connected"), "A Kifli nincs csatlakoztatva. Csatlakoztasd az Ételek oldalon."],
     [new ApiError(400, "nothing_to_order"), "Nincs mit rendelni: minden tételnél 0 csomag van."],
     [new ApiError(422, [{ msg: "bad" }]),
       "Néhány mező hibás. Ellenőrizd a neveket, a mennyiségeket és a mértékegységeket."],

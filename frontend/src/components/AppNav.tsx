@@ -1,0 +1,24 @@
+import { NavLink } from "react-router-dom";
+
+const linkClass = ({ isActive }: { isActive: boolean }) =>
+  `flex min-h-11 items-center rounded-md px-3 text-sm font-medium ${
+    isActive ? "bg-green-100 text-green-800" : "text-gray-700 hover:bg-gray-100"
+  }`;
+
+export function AppNav() {
+  return (
+    <header className="border-b border-gray-200 bg-white">
+      <div className="mx-auto flex w-full max-w-6xl items-center gap-4 px-4 py-1 sm:px-6">
+        <span className="text-lg font-bold text-green-700">Kifli</span>
+        <nav aria-label="Fő menü" className="flex gap-2">
+          <NavLink to="/" end className={linkClass}>
+            Terv
+          </NavLink>
+          <NavLink to="/etelek" className={linkClass}>
+            Ételek
+          </NavLink>
+        </nav>
+      </div>
+    </header>
+  );
+}

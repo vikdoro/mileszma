@@ -43,7 +43,7 @@ export const api = {
 
 export function errorMessage(err: unknown): string {
   if (err instanceof ApiError) {
-    if (err.detail === "kifli_not_connected") return "A Kifli nincs csatlakoztatva. Csatlakoztasd a receptek oldalon.";
+    if (err.detail === "kifli_not_connected") return "A Kifli nincs csatlakoztatva. Csatlakoztasd az Ételek oldalon.";
     if (err.detail === "nothing_to_order") return "Nincs mit rendelni: minden tételnél 0 csomag van.";
     if (err.status === 422) return "Néhány mező hibás. Ellenőrizd a neveket, a mennyiségeket és a mértékegységeket.";
     if (err.status === 404) return "Nem található.";

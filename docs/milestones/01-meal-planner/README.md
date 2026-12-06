@@ -73,7 +73,7 @@ Depends on: 2, 3 (data shapes only).
 
 ## 6. App shell and navigation
 
-Status: todo
+Status: done
 
 Make the plan the home route, move the dish list to its own route with Hungarian paths (`/etelek`, `/etelek/uj`, `/etelek/:id`), add a responsive top navigation, and rename "recept" to "étel" throughout the existing UI.
 

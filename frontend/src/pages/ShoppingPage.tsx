@@ -50,7 +50,7 @@ export function ShoppingPage() {
       .filter((r) => choices[r.id]?.selected)
       .map((r) => ({ recipe_id: r.id, servings: Number.parseInt(choices[r.id].servings, 10) }));
     if (selections.length === 0) {
-      setError("Válassz legalább egy receptet.");
+      setError("Válassz legalább egy ételt.");
       return null;
     }
     if (selections.some((s) => !(s.servings >= 1))) {
@@ -97,16 +97,16 @@ export function ShoppingPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-3xl space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold text-gray-900">Bevásárlás</h1>
-        <Link to="/" className="text-sm text-gray-600 underline">
-          Vissza a receptekhez
+        <Link to="/etelek" className="text-sm text-gray-600 underline">
+          Vissza az ételekhez
         </Link>
       </div>
 
       {recipes.length === 0 ? (
-        <p className="text-gray-500">Még nincs recept.</p>
+        <p className="text-gray-500">Még nincs étel.</p>
       ) : (
         <ul className="divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white">
           {recipes.map((r) => {

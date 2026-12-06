@@ -15,7 +15,7 @@ Make the app Hungarian only. Every user-visible label, message and number format
 
 ### Document shell (`frontend/index.html`)
 
-- `<html lang="hu">` and `<title>Receptek</title>`.
+- `<html lang="hu">` and `<title>Étkezésterv</title>` (was `Receptek`; changed by milestone 1 feature 6, which also renamed "recept" to "étel" in every string below).
 
 ### Number and unit formatting (`frontend/src/lib/format.ts`)
 
@@ -60,22 +60,22 @@ These exact strings are pinned by tests. Use them verbatim.
 | Home item without amount | `ízlés szerint` |
 | Total | `Összesen` |
 
-`RecipesPage`:
+`DishesPage` (was `RecipesPage`):
 
 | Where | Text |
 |---|---|
-| `<h1>` | `Receptek` |
+| `<h1>` | `Ételek` |
 | Connected badge | `Kifli csatlakoztatva` |
 | Not connected | `Kifli nincs csatlakoztatva` + link `Csatlakozás` (href `/api/kifli/login`) |
-| Buttons | `Új recept`, `Bevásárlás` |
-| Empty list | `Még nincs recept.` |
+| Buttons | `Új étel`, `Bevásárlás` |
+| Empty list | `Még nincs étel.` |
 | Row meta | `<servings> adag · <ingredient_count> hozzávaló` |
 
 `errorMessage(err)` in `src/api/client.ts`:
 
 | Input | Text |
 |---|---|
-| `ApiError` detail `kifli_not_connected` | `A Kifli nincs csatlakoztatva. Csatlakoztasd a receptek oldalon.` |
+| `ApiError` detail `kifli_not_connected` | `A Kifli nincs csatlakoztatva. Csatlakoztasd az Ételek oldalon.` |
 | `ApiError` detail `nothing_to_order` | `Nincs mit rendelni: minden tételnél 0 csomag van.` |
 | `ApiError` status 422 | `Néhány mező hibás. Ellenőrizd a neveket, a mennyiségeket és a mértékegységeket.` |
 | `ApiError` status 404 | `Nem található.` |
@@ -86,19 +86,19 @@ These exact strings are pinned by tests. Use them verbatim.
 
 The remaining pages aren't pinned by tests, but they must use these strings:
 - **`ShoppingPage`**:
-  - `<h1>` `Bevásárlás`, link `Vissza a receptekhez`, empty state `Még nincs recept.`
+  - `<h1>` `Bevásárlás`, link `Vissza az ételekhez`, empty state `Még nincs étel.`
   - servings label `Adag`, with `aria-label` `Adag: <recipe title>`
   - buttons `Tervezés` and `Hozzáadás a Kifli kosárhoz`
   - success message `<n> termék a Kifli kosaradba került.`, link `Tovább a Kifli pénztárhoz`
-  - errors `Válassz legalább egy receptet.` and `Az adagszám legalább 1 legyen.`
-- **`RecipeEditPage`**:
-  - Headings: `Új recept` / `Recept szerkesztése`, `Betöltés…`, fields `Cím`, `Adag`, `Hozzávalók`, `Hozzávaló hozzáadása`, `Elkészítés (soronként egy lépés)`, `Megjegyzés`.
+  - errors `Válassz legalább egy ételt.` and `Az adagszám legalább 1 legyen.`
+- **`DishEditPage`** (was `RecipeEditPage`):
+  - Headings: `Új étel` / `Étel szerkesztése`, `Betöltés…`, link `Vissza az ételekhez`, fields `Név`, `Adag`, `Hozzávalók`, `Hozzávaló hozzáadása`, `Elkészítés (soronként egy lépés)`, `Megjegyzés`.
   - Buttons: `Mentés`, `Törlés`, delete confirmation `Biztosan törlöd?` with `Igen, törlöm` / `Mégse`.
   - Ingredient row, placeholders and labels: placeholders `Mennyiség` and `Hozzávaló`; `aria-label`s `Mennyiség: <label>`, `Mértékegység: <label>`, `Hozzávaló neve (<n>.)` and `Forrás: <label>`.
   - Ingredient row, buttons and fallbacks: source buttons `Otthon` / `Kifli`; remove button `Eltávolítás` with `aria-label` `Eltávolítás: <label>`; the fallback label `<n>. hozzávaló`.
   - Product search: placeholder `Keresés a Kiflin, pl. joghurt`, `aria-label` `Kifli keresés: <label>`, button `Keresés`, `Nincs találat.`, `· jelenleg nem kapható`. The product card's clear button is `Másik termék`.
   - Validation messages:
-    - `Adj címet a receptnek.`
+    - `Adj nevet az ételnek.`
     - `Az adagszám legalább 1 legyen.`
     - `Minden hozzávalónak kell név.`
     - `<name>: a mennyiség legyen 0-nál nagyobb.`
