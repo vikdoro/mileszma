@@ -3,6 +3,7 @@
 import json
 import secrets
 import sqlite3
+from collections.abc import Callable
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -66,6 +67,13 @@ CREATE TABLE IF NOT EXISTS plan_entries (
     FOREIGN KEY (date, meal_id) REFERENCES plan_slots(date, meal_id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS plan_entries_slot ON plan_entries(date, meal_id, position);
+CREATE TABLE IF NOT EXISTS plan_history (
+    id INTEGER PRIMARY KEY,
+    date TEXT NOT NULL,
+    meal_name TEXT NOT NULL,
+    not_cooking INTEGER NOT NULL,
+    entries_json TEXT NOT NULL
+);
 """
 
 DEFAULT_MEALS = [
@@ -80,6 +88,15 @@ DEFAULT_TEAM = [SettingItem(id="me", name="Én")]
 
 class SettingsError(ValueError):
     pass
+
+
+class InUseError(Exception):
+    """A meal or team member can't be removed because the plan still uses it on an active day."""
+
+    def __init__(self, code: str, items: list[dict]):
+        super().__init__(code)
+        self.code = code
+        self.items = items
 
 
 def _now() -> str:
@@ -265,6 +282,70 @@ class PlanRepo:
         return PlanSlot(date=day, meal=meal_id, not_cooking=not_cooking, entries=entries)
 
 
+# A slot counts when it is marked not cooking or holds at least one entry.
+_COUNTING_SLOT = (
+    "(s.not_cooking = 1 OR EXISTS"
+    " (SELECT 1 FROM plan_entries e WHERE e.date = s.date AND e.meal_id = s.meal_id))"
+)
+
+
+def _remove_meals(conn: sqlite3.Connection, removed: list[SettingItem], today: date) -> None:
+    """Reject removing meals used today or later; otherwise archive past slots and clean up."""
+    now = today.isoformat()
+    blocked = []
+    for meal in removed:
+        dates = [
+            row["date"] for row in conn.execute(
+                f"SELECT s.date FROM plan_slots s WHERE s.meal_id = ? AND s.date >= ? AND {_COUNTING_SLOT}"
+                " ORDER BY s.date",
+                (meal.id, now),
+            )
+        ]
+        if dates:
+            blocked.append({"id": meal.id, "name": meal.name, "dates": dates})
+    if blocked:
+        raise InUseError("meal_in_use", blocked)
+    for meal in removed:
+        past = conn.execute(
+            f"SELECT s.date, s.not_cooking FROM plan_slots s WHERE s.meal_id = ? AND {_COUNTING_SLOT}"
+            " ORDER BY s.date",
+            (meal.id,),
+        ).fetchall()
+        for slot in past:
+            entries = [
+                {"dish": row["title"], "leftover": bool(row["leftover"])}
+                for row in conn.execute(
+                    "SELECT e.leftover, r.title FROM plan_entries e LEFT JOIN recipes r ON r.id = e.recipe_id"
+                    " WHERE e.date = ? AND e.meal_id = ? ORDER BY e.position",
+                    (slot["date"], meal.id),
+                )
+            ]
+            conn.execute(
+                "INSERT INTO plan_history (date, meal_name, not_cooking, entries_json) VALUES (?, ?, ?, ?)",
+                (slot["date"], meal.name, slot["not_cooking"], json.dumps(entries)),
+            )
+        conn.execute("DELETE FROM plan_slots WHERE meal_id = ?", (meal.id,))
+        conn.execute("DELETE FROM recipe_meals WHERE meal_id = ?", (meal.id,))
+
+
+def _remove_cooks(conn: sqlite3.Connection, removed: list[SettingItem], today: date) -> None:
+    """Reject removing team members who cook on today or later; otherwise clear them from past placements."""
+    now = today.isoformat()
+    blocked = []
+    for person in removed:
+        dates = [
+            row["date"] for row in conn.execute(
+                "SELECT DISTINCT date FROM plan_entries WHERE cook = ? AND date >= ? ORDER BY date",
+                (person.id, now),
+            )
+        ]
+        if dates:
+            blocked.append({"id": person.id, "name": person.name, "dates": dates})
+    if blocked:
+        raise InUseError("cook_in_use", blocked)
+    conn.executemany("UPDATE plan_entries SET cook = NULL WHERE cook = ?", [(p.id,) for p in removed])
+
+
 class _OrderedList:
     """One ordered list of {id, name} items stored in its own table."""
 
@@ -280,14 +361,22 @@ class _OrderedList:
         with connect(self.path) as conn:
             return self._load(conn)
 
-    def save(self, items: list[SettingItemIn]) -> list[SettingItem]:
+    def save(
+        self,
+        items: list[SettingItemIn],
+        on_remove: Callable[[sqlite3.Connection, list[SettingItem]], None] | None = None,
+    ) -> list[SettingItem]:
         with connect(self.path) as conn:
-            current = {item.id for item in self._load(conn)}
+            existing = self._load(conn)
+            current = {item.id for item in existing}
             given = [item.id for item in items if item.id is not None]
             if len(set(given)) != len(given):
                 raise SettingsError("duplicate_id")
             if any(i not in current for i in given):
                 raise SettingsError("unknown_id")
+            removed = [item for item in existing if item.id not in set(given)]
+            if removed and on_remove is not None:
+                on_remove(conn, removed)
             taken = current | set(given)
             resolved = []
             for item in items:
@@ -325,11 +414,11 @@ class SettingsRepo:
     def list_meals(self) -> list[SettingItem]:
         return self._meals.list()
 
-    def save_meals(self, items: list[SettingItemIn]) -> list[SettingItem]:
-        return self._meals.save(items)
+    def save_meals(self, items: list[SettingItemIn], today: date) -> list[SettingItem]:
+        return self._meals.save(items, on_remove=lambda conn, removed: _remove_meals(conn, removed, today))
 
     def list_team(self) -> list[SettingItem]:
         return self._team.list()
 
-    def save_team(self, items: list[SettingItemIn]) -> list[SettingItem]:
-        return self._team.save(items)
+    def save_team(self, items: list[SettingItemIn], today: date) -> list[SettingItem]:
+        return self._team.save(items, on_remove=lambda conn, removed: _remove_cooks(conn, removed, today))

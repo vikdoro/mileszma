@@ -194,11 +194,11 @@ def test_range_follows_meal_setting_order(client):
 
 def test_removed_meal_hides_its_slots(client):
     d = make_dish(client, "Gulyás")
-    put_slot(client, {"entries": [{"dish": d}]}, meal="reggeli")
-    put_slot(client, {"entries": [{"dish": d}]}, meal="ebed")
+    put_slot(client, {"entries": [{"dish": d}]}, day="2020-01-06", meal="reggeli")
+    put_slot(client, {"entries": [{"dish": d}]}, day="2020-01-06", meal="ebed")
     meals = [m for m in client.get("/api/settings/meals").json() if m["id"] != "reggeli"]
     client.put("/api/settings/meals", json=meals)
-    assert [s["meal"] for s in get_range(client)] == ["ebed"]
+    assert [s["meal"] for s in get_range(client, "2020-01-01", "2020-01-31")] == ["ebed"]
     r = put_slot(client, {"entries": [{"dish": d}]}, meal="reggeli")
     assert r.status_code == 422
     assert r.json() == {"detail": "unknown_meal"}

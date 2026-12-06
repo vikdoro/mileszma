@@ -1,4 +1,5 @@
 import os
+from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 
@@ -6,7 +7,7 @@ from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel
 
-from app.db import PlanRepo, RecipeRepo, SettingsError, SettingsRepo
+from app.db import InUseError, PlanRepo, RecipeRepo, SettingsError, SettingsRepo
 from app.kifli.gateway import KifliGateway, KifliNotConnected
 from app.models import (
     KifliProduct, PlanEntry, PlanSlot, PlanSlotIn, Recipe, RecipeIn, RecipeSummary, SettingItem, SettingItemsIn,
@@ -29,7 +30,7 @@ class CartResult(BaseModel):
     checkout_url: str
 
 
-def create_app(db_path: str, gateway: KifliGateway) -> FastAPI:
+def create_app(db_path: str, gateway: KifliGateway, today: Callable[[], date] = date.today) -> FastAPI:
     repo = RecipeRepo(db_path)
     settings = SettingsRepo(db_path)
     plan_repo = PlanRepo(db_path)
@@ -90,9 +91,11 @@ def create_app(db_path: str, gateway: KifliGateway) -> FastAPI:
     @app.put("/api/settings/meals")
     def put_meals(body: SettingItemsIn) -> list[SettingItem]:
         try:
-            return settings.save_meals(body)
+            return settings.save_meals(body, today())
         except SettingsError as err:
             raise HTTPException(422, str(err)) from err
+        except InUseError as err:
+            raise HTTPException(409, {"code": err.code, "items": err.items}) from err
 
     @app.get("/api/settings/team")
     def get_team() -> list[SettingItem]:
@@ -101,9 +104,11 @@ def create_app(db_path: str, gateway: KifliGateway) -> FastAPI:
     @app.put("/api/settings/team")
     def put_team(body: SettingItemsIn) -> list[SettingItem]:
         try:
-            return settings.save_team(body)
+            return settings.save_team(body, today())
         except SettingsError as err:
             raise HTTPException(422, str(err)) from err
+        except InUseError as err:
+            raise HTTPException(409, {"code": err.code, "items": err.items}) from err
 
     # --- Plan --------------------------------------------------------------------------------
 

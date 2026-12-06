@@ -47,7 +47,7 @@ Depends on: 1, 2.
 
 ## 4. Removing meals and team members safely
 
-Status: todo
+Status: done
 
 Block removing a meal or a team member while they are used on an active day, and when a removed meal has slots on past days, keep a name-only record of what was eaten there in a separate history table before those slots go.
 
