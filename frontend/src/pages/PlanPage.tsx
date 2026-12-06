@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
-import { DishPanel } from "../components/plan/DishPanel";
+import { DishPanel, LeftoverPanel } from "../components/plan/DishPanel";
 import { DishPicker } from "../components/plan/DishPicker";
 import { Sheet } from "../components/plan/Sheet";
 import type { PlanEntry, PlanSlot, PlanSlotIn, Recipe, RecipeSummary, SettingItem } from "../api/types";
 import { PRESETS, dayInfo, defaultRange, fromToday, rangeDays, rangeLength, todayIso, withEnd, withPreset, withStart } from "../lib/dates";
 import type { DateRange } from "../lib/dates";
-import { newDishBody, notCookingLabel, notCookingSlot, withPlacement, withoutPlacement } from "../lib/picker";
+import { leftoversLabel, newDishBody, notCookingLabel, notCookingSlot, withLeftover, withPlacement, withoutLeftover, withoutPlacement } from "../lib/picker";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const LOAD_ERROR = "A tervet nem sikerült betölteni.";
@@ -15,9 +15,13 @@ const CREATE_ERROR = "Az ételt nem sikerült létrehozni.";
 
 type Sheet =
   | { kind: "picker"; date: string; meal: SettingItem }
-  | { kind: "panel"; date: string; meal: SettingItem; dish: number };
+  | { kind: "panel"; date: string; meal: SettingItem; dish: number }
+  | { kind: "leftover"; date: string; meal: SettingItem; dish: number | null };
 
 const slotKey = (date: string, meal: string) => `${date}|${meal}`;
+
+const leftoverText = (dish: number | null, dishes: Map<number, RecipeSummary>) =>
+  dish === null ? "Maradék" : `Maradék: ${dishes.get(dish)?.title ?? "Ismeretlen étel"}`;
 
 const toSummary = (r: Recipe): RecipeSummary => ({
   id: r.id,
@@ -92,21 +96,29 @@ function EntryChip({
   team,
   disabled,
   onOpen,
+  onOpenLeftover,
 }: {
   entry: PlanEntry;
   dishes: Map<number, RecipeSummary>;
   team: SettingItem[];
   disabled: boolean;
   onOpen: (dish: number) => void;
+  onOpenLeftover: (dish: number | null) => void;
 }) {
   const title = entry.dish === null ? null : (dishes.get(entry.dish)?.title ?? "Ismeretlen étel");
   const base = "inline-flex max-w-full items-center gap-2 break-words rounded-full border px-3 py-1 text-left text-sm";
 
   if (entry.leftover) {
     return (
-      <span data-kind="leftover" className={`${base} border-dashed border-gray-300 bg-gray-50 italic text-gray-500`}>
-        {title === null ? "Maradék" : `Maradék: ${title}`}
-      </span>
+      <button
+        type="button"
+        data-kind="leftover"
+        disabled={disabled}
+        onClick={() => onOpenLeftover(entry.dish)}
+        className={`${base} border-dashed border-gray-300 bg-gray-50 italic text-gray-500 enabled:hover:border-gray-400 disabled:opacity-60`}
+      >
+        {leftoverText(entry.dish, dishes)}
+      </button>
     );
   }
 
@@ -136,6 +148,7 @@ function DayCard({
   saving,
   onAdd,
   onOpenEntry,
+  onOpenLeftover,
 }: {
   date: string;
   today: string;
@@ -146,6 +159,7 @@ function DayCard({
   saving: Set<string>;
   onAdd: (date: string, meal: SettingItem) => void;
   onOpenEntry: (date: string, meal: SettingItem, dish: number) => void;
+  onOpenLeftover: (date: string, meal: SettingItem, dish: number | null) => void;
 }) {
   const info = dayInfo(date, today);
   const planned = meals.filter((m) => {
@@ -183,7 +197,7 @@ function DayCard({
               {slot?.not_cooking ? (
                 <span className="pt-0.5 italic text-gray-400">{notCookingLabel(team.length)}</span>
               ) : (
-                slot?.entries.map((entry, i) => <EntryChip key={i} entry={entry} dishes={dishes} team={team} disabled={busy} onOpen={(d) => onOpenEntry(date, meal, d)} />,
+                slot?.entries.map((entry, i) => <EntryChip key={i} entry={entry} dishes={dishes} team={team} disabled={busy} onOpen={(d) => onOpenEntry(date, meal, d)} onOpenLeftover={(d) => onOpenLeftover(date, meal, d)} />,
                 )
               )}
             </div>
@@ -304,6 +318,14 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
     setSheet(null);
     void save(sh.date, sh.meal.id, withoutPlacement(slots.get(slotKey(sh.date, sh.meal.id)), dish));
   };
+  const addLeftover = (sh: Sheet, dish: number | null) => {
+    setSheet(null);
+    void save(sh.date, sh.meal.id, withLeftover(slots.get(slotKey(sh.date, sh.meal.id)), dish));
+  };
+  const removeLeftover = (sh: Sheet, dish: number | null) => {
+    setSheet(null);
+    void save(sh.date, sh.meal.id, withoutLeftover(slots.get(slotKey(sh.date, sh.meal.id)), dish));
+  };
   const setNotCooking = (sh: Sheet, on: boolean) => {
     setSheet(null);
     void save(sh.date, sh.meal.id, notCookingSlot(on));
@@ -360,6 +382,7 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
               saving={saving}
               onAdd={(d, m) => setSheet({ kind: "picker", date: d, meal: m })}
               onOpenEntry={(d, m, dish) => setSheet({ kind: "panel", date: d, meal: m, dish })}
+              onOpenLeftover={(d, m, dish) => setSheet({ kind: "leftover", date: d, meal: m, dish })}
             />
           ))}
         </div>
@@ -380,7 +403,12 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
               onCreate={(title) => void create(sheet, title)}
               notCookingLabel={notCookingLabel(team.length)}
               onNotCooking={(on) => setNotCooking(sheet, on)}
+              mealOrder={meals.map((m) => m.id)}
+              leftoversLabel={leftoversLabel(team.length)}
+              onLeftover={(d) => addLeftover(sheet, d)}
             />
+          ) : sheet.kind === "leftover" ? (
+            <LeftoverPanel title={leftoverText(sheet.dish, dishes)} onRemove={() => removeLeftover(sheet, sheet.dish)} />
           ) : (
             <DishPanel dishId={sheet.dish} dishes={dishes} onRemove={() => remove(sheet, sheet.dish)} />
           )}

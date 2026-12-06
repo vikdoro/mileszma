@@ -426,13 +426,17 @@ describe("PlanPage dish panel: remove", () => {
     expect(within(row(MA, "Ebéd")).queryByText("Gulyásleves")).toBeNull();
   });
 
-  it("closes with Bezárás without saving; leftovers chips are not buttons", async () => {
+  // Rewritten by feature 12 (docs/milestones/01-meal-planner/12-leftovers.md): leftovers chips are buttons now,
+  // opening their own panel (covered in PlanPage.leftovers.test.tsx).
+  it("closes with Bezárás without saving; a leftovers chip does not open the dish panel", async () => {
     stubBackend({ slots: [slot(TODAY, "ebed", [place(1), leftover(2)])] });
     renderPlan();
     await loaded();
     const r = row(MA, "Ebéd");
     await within(r).findByText("Gulyásleves");
-    expect((within(r).getByText("Maradék: Lecsó").closest("[data-kind]") as HTMLElement).tagName).not.toBe("BUTTON");
+    await userEvent.click(within(r).getByText("Maradék: Lecsó"));
+    expect(within(screen.getByRole("dialog")).queryByRole("link", { name: "Étel szerkesztése" })).toBeNull();
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Bezárás" }));
     await userEvent.click(within(r).getByText("Gulyásleves"));
     await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Bezárás" }));
     expect(screen.queryByRole("dialog")).toBeNull();

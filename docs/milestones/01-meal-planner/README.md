@@ -148,7 +148,7 @@ Depends on: 1, 9.
 
 ## 12. Leftovers
 
-Status: todo
+Status: done
 
 Add an "eating leftovers" entry to a slot, optionally choosing a dish, with dishes planned in the previous 7 days offered first (any other dish still reachable by search), and show it distinct from a cooked dish.
 

@@ -1,9 +1,26 @@
 // Spec: docs/milestones/01-meal-planner/09-dish-picker-add-and-remove.md
 // newDishTitle / newDishBody: docs/milestones/01-meal-planner/10-new-dish-from-the-picker.md
 // notCookingLabel / notCookingSlot: docs/milestones/01-meal-planner/11-not-cooking.md
+// leftoversLabel / withLeftover / withoutLeftover / recentDishes / leftoverReason: docs/milestones/01-meal-planner/12-leftovers.md
 import { describe, expect, it } from "vitest";
 import type { PlanEntry, PlanSlot } from "../api/types";
-import { DEFAULT_SERVINGS, matchDishes, newDishBody, newDishTitle, normalizeTitle, notCookingLabel, notCookingSlot, withPlacement, withoutPlacement } from "./picker";
+import {
+  DEFAULT_SERVINGS,
+  LEFTOVER_DAYS,
+  leftoverReason,
+  leftoversLabel,
+  matchDishes,
+  newDishBody,
+  newDishTitle,
+  normalizeTitle,
+  notCookingLabel,
+  notCookingSlot,
+  recentDishes,
+  withLeftover,
+  withPlacement,
+  withoutLeftover,
+  withoutPlacement,
+} from "./picker";
 
 const dish = (id: number, title: string, meals: string[] = []) => ({ id, title, meals });
 const DISHES = [
@@ -133,5 +150,112 @@ describe("notCookingSlot", () => {
     expect(notCookingSlot(true)).toEqual({ not_cooking: true, entries: [] });
     expect(notCookingSlot(false)).toEqual({ not_cooking: false, entries: [] });
     expect(notCookingSlot(true)).not.toBe(notCookingSlot(true));
+  });
+});
+
+describe("leftoversLabel", () => {
+  it("is singular for a team of one and plural for two or more", () => {
+    expect(leftoversLabel(1)).toBe("Maradékot eszem");
+    expect(leftoversLabel(2)).toBe("Maradékot eszünk");
+    expect(leftoversLabel(5)).toBe("Maradékot eszünk");
+  });
+});
+
+describe("withLeftover", () => {
+  it("adds a leftovers entry with or without a dish to an empty or missing slot", () => {
+    expect(withLeftover(undefined, null)).toEqual({ not_cooking: false, entries: [leftover(null)] });
+    expect(withLeftover(slot([]), 2)).toEqual({ not_cooking: false, entries: [leftover(2)] });
+  });
+
+  it("appends after the existing entries, keeps their overrides and does not mutate the input", () => {
+    const s = slot([place(1, { servings: 6, cook: "p_anna" }), leftover(null)]);
+    expect(withLeftover(s, 2)).toEqual({
+      not_cooking: false,
+      entries: [place(1, { servings: 6, cook: "p_anna" }), leftover(null), leftover(2)],
+    });
+    expect(s.entries).toHaveLength(2);
+  });
+
+  it("does not add the same leftovers entry twice, but does next to a placement of the dish", () => {
+    expect(withLeftover(slot([leftover(null)]), null)).toEqual({ not_cooking: false, entries: [leftover(null)] });
+    expect(withLeftover(slot([leftover(2)]), 2)).toEqual({ not_cooking: false, entries: [leftover(2)] });
+    expect(withLeftover(slot([leftover(2)]), null)).toEqual({ not_cooking: false, entries: [leftover(2), leftover(null)] });
+    expect(withLeftover(slot([place(2)]), 2)).toEqual({ not_cooking: false, entries: [place(2), leftover(2)] });
+  });
+
+  it("clears not cooking", () => {
+    expect(withLeftover(slot([], true), null)).toEqual({ not_cooking: false, entries: [leftover(null)] });
+  });
+});
+
+describe("withoutLeftover", () => {
+  it("removes only the leftovers entry of that dish (null is its own value) and keeps the rest in order", () => {
+    const s = slot([place(2), leftover(2), leftover(null), place(1, { servings: 3 })]);
+    expect(withoutLeftover(s, 2)).toEqual({ not_cooking: false, entries: [place(2), leftover(null), place(1, { servings: 3 })] });
+    expect(withoutLeftover(s, null)).toEqual({ not_cooking: false, entries: [place(2), leftover(2), place(1, { servings: 3 })] });
+    expect(s.entries).toHaveLength(4);
+  });
+
+  it("gives an empty slot when the last entry goes, and is a no-op otherwise", () => {
+    expect(withoutLeftover(slot([leftover(null)]), null)).toEqual({ not_cooking: false, entries: [] });
+    expect(withoutLeftover(slot([place(1)]), 1)).toEqual({ not_cooking: false, entries: [place(1)] });
+    expect(withoutLeftover(undefined, null)).toEqual({ not_cooking: false, entries: [] });
+  });
+});
+
+describe("recentDishes", () => {
+  const MEAL_ORDER = ["reggeli", "tizorai", "ebed", "uzsonna", "vacsora"];
+  const at = (date: string, meal: string, entries: PlanEntry[], not_cooking = false): PlanSlot => ({ date, meal, not_cooking, entries });
+  const TARGET = { date: "2030-03-06", meal: "vacsora" };
+
+  it("lists dishes placed in the previous 7 days and earlier the same day, most recent first, each once", () => {
+    expect(LEFTOVER_DAYS).toBe(7);
+    const plan = [
+      at("2030-03-03", "vacsora", [place(1)]),
+      at("2030-02-27", "ebed", [place(5)]), // exactly 7 days before: in
+      at("2030-02-26", "vacsora", [place(4)]), // 8 days before: out
+      at("2030-03-05", "reggeli", [place(1)]),
+      at("2030-03-05", "ebed", [place(2), place(3, { servings: 2 })]),
+      at("2030-03-06", "ebed", [place(6)]), // same day, earlier meal
+    ];
+    expect(recentDishes(plan, TARGET, MEAL_ORDER)).toEqual([
+      { dish: 6, days: 0 },
+      { dish: 2, days: 1 },
+      { dish: 3, days: 1 },
+      { dish: 1, days: 1 },
+      { dish: 5, days: 7 },
+    ]);
+  });
+
+  it("ignores the target slot, later meals the same day, future days, leftovers entries and not-cooking slots", () => {
+    const plan = [
+      at("2030-03-06", "vacsora", [place(1)]), // the target itself
+      at("2030-03-06", "uzsonna", [leftover(2), leftover(null)]),
+      at("2030-03-07", "reggeli", [place(3)]),
+      at("2030-03-05", "vacsora", [], true),
+    ];
+    expect(recentDishes(plan, TARGET, MEAL_ORDER)).toEqual([]);
+    // For a breakfast target, nothing on the same day comes before it.
+    expect(recentDishes([at("2030-03-06", "reggeli", [place(4)]), at("2030-03-05", "vacsora", [place(5)])], { date: "2030-03-06", meal: "reggeli" }, MEAL_ORDER)).toEqual([
+      { dish: 5, days: 1 },
+    ]);
+  });
+
+  it("skips same-day slots whose meal is not in the meal order, and honours a custom window", () => {
+    const plan = [at("2030-03-06", "brunch", [place(1)]), at("2030-03-04", "ebed", [place(2)]), at("2030-03-03", "ebed", [place(3)])];
+    expect(recentDishes(plan, TARGET, MEAL_ORDER)).toEqual([
+      { dish: 2, days: 2 },
+      { dish: 3, days: 3 },
+    ]);
+    expect(recentDishes(plan, TARGET, MEAL_ORDER, 2)).toEqual([{ dish: 2, days: 2 }]);
+  });
+});
+
+describe("leftoverReason", () => {
+  it("says when the dish was planned, relative to the slot's date", () => {
+    expect(leftoverReason(0)).toBe("aznap");
+    expect(leftoverReason(1)).toBe("előző nap");
+    expect(leftoverReason(2)).toBe("2 napja");
+    expect(leftoverReason(7)).toBe("7 napja");
   });
 });

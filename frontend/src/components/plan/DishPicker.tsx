@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api/client";
 import type { PlanSlot, RecipeSummary, SettingItem } from "../../api/types";
 import { addDays } from "../../lib/dates";
+import { LeftoverPicker } from "./LeftoverPicker";
 import { matchDishes, newDishTitle } from "../../lib/picker";
 import { SUGGEST_PAGE_SIZE, suggest, suggestionPage, suggestionReason } from "../../lib/suggest";
 import type { Suggestion } from "../../lib/suggest";
@@ -32,6 +33,9 @@ export function DishPicker({
   onCreate,
   notCookingLabel,
   onNotCooking,
+  mealOrder,
+  leftoversLabel,
+  onLeftover,
 }: {
   date: string;
   meal: SettingItem;
@@ -41,10 +45,14 @@ export function DishPicker({
   onCreate: (title: string) => void;
   notCookingLabel: string;
   onNotCooking: (on: boolean) => void;
+  mealOrder: string[];
+  leftoversLabel: string;
+  onLeftover: (dish: number | null) => void;
 }) {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
-  const [pool, setPool] = useState<Suggestion<RecipeSummary>[] | null>(null);
+  const [plan, setPlan] = useState<PlanSlot[] | null>(null);
+  const [view, setView] = useState<"dishes" | "leftovers">("dishes");
   const cacheRef = useRef(cachedSlots);
   cacheRef.current = cachedSlots;
   const searchRef = useRef<HTMLInputElement>(null);
@@ -52,15 +60,22 @@ export function DishPicker({
   useEffect(() => {
     let alive = true;
     api.getPlan(addDays(date, -HISTORY_DAYS), addDays(date, HISTORY_DAYS)).then(
-      (history) => alive && setPool(suggest(dishes, withCache(history, cacheRef.current), { date, meal: meal.id })),
-      () => alive && setPool(suggest(dishes, [...cacheRef.current.values()], { date, meal: meal.id })),
+      (history) => alive && setPlan(withCache(history, cacheRef.current)),
+      () => alive && setPlan([...cacheRef.current.values()]),
     );
     return () => {
       alive = false;
     };
-    // Computed once per opening; the pool stays fixed while the picker is open.
+    // Loaded once per opening; the plan (and the pool derived from it) stays fixed while the picker is open.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Derived from the loaded plan only, so it stays fixed while the picker is open.
+  const pool = useMemo<Suggestion<RecipeSummary>[] | null>(
+    () => (plan === null ? null : suggest(dishes, plan, { date, meal: meal.id })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [plan],
+  );
 
   useEffect(() => {
     if (window.matchMedia?.("(min-width: 640px)").matches) searchRef.current?.focus();
@@ -82,6 +97,21 @@ export function DishPicker({
       {placed.has(d.id) && <span className="ml-auto text-green-700">✓</span>}
     </button>
   );
+
+  if (view === "leftovers") {
+    return (
+      <LeftoverPicker
+        date={date}
+        meal={meal}
+        mealOrder={mealOrder}
+        dishes={dishes}
+        plan={plan}
+        slot={cachedSlots.get(slotKey(date, meal.id))}
+        onChoose={onLeftover}
+        onBack={() => setView("dishes")}
+      />
+    );
+  }
 
   return (
     <>
@@ -151,6 +181,9 @@ export function DishPicker({
           </button>
         )}
       </div>
+      <button type="button" data-leftovers onClick={() => setView("leftovers")} className={footClass}>
+        {leftoversLabel}
+      </button>
       {notCooking ? (
         <button type="button" data-cooking onClick={() => onNotCooking(false)} className={footClass}>
           Mégis tervezek ide
