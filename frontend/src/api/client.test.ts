@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, api, errorMessage } from "./client";
+import { ApiError, api, errorMessage, isKifliNotConnected } from "./client";
 
 describe("errorMessage", () => {
   it.each([
@@ -33,5 +33,19 @@ describe("api.getMeals", () => {
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit | undefined];
     expect(url).toBe("/api/settings/meals");
     expect(init?.method ?? "GET").toBe("GET");
+  });
+});
+
+// Spec: docs/milestones/02-dishes-and-ingredients/04-kifli-connection-state.md
+describe("isKifliNotConnected", () => {
+  it.each([
+    ["409 kifli_not_connected", new ApiError(409, "kifli_not_connected"), true],
+    ["409 with another detail", new ApiError(409, "recipe_in_use"), false],
+    ["another status with the same detail", new ApiError(500, "kifli_not_connected"), false],
+    ["a plain Error with that message", new Error("kifli_not_connected"), false],
+    ["a failed fetch", new TypeError("Failed to fetch"), false],
+    ["undefined", undefined, false],
+  ])("%s", (_name, err, expected) => {
+    expect(isKifliNotConnected(err)).toBe(expected);
   });
 });

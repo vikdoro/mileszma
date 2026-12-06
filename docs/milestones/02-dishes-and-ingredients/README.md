@@ -44,7 +44,7 @@ Depends on: none.
 
 ## 4. Kifli connection state
 
-Status: todo
+Status: done
 
 A small frontend piece that reads the Kifli connection status and, when not connected, explains in Hungarian what to do and offers the login link; it is reused wherever Kifli is needed.
 

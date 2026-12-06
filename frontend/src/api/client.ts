@@ -71,3 +71,7 @@ export function errorMessage(err: unknown): string {
   if (err instanceof TypeError) return "A szerver nem érhető el.";
   return err instanceof Error ? err.message : String(err);
 }
+
+export function isKifliNotConnected(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 409 && err.detail === "kifli_not_connected";
+}

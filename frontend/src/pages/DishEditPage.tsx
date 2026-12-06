@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { api, errorMessage } from "../api/client";
+import { api, errorMessage, isKifliNotConnected } from "../api/client";
+import { KifliConnectPrompt } from "../components/KifliConnection";
 import type { Ingredient, KifliProduct, RecipeIn, SettingItem, Side, Unit } from "../api/types";
 import { formatHuf, unitLabel } from "../lib/format";
 import { kifliProductUrl } from "../lib/kifli";
@@ -82,15 +83,22 @@ function ProductPicker({ label, onPick }: { label: string; onPick: (p: KifliProd
   const [results, setResults] = useState<KifliProduct[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notConnected, setNotConnected] = useState(false);
 
   async function search() {
     if (!query.trim()) return;
     setBusy(true);
     setError(null);
+    setNotConnected(false);
     try {
       setResults(await api.searchKifli(query.trim()));
     } catch (e) {
-      setError(errorMessage(e));
+      if (isKifliNotConnected(e)) {
+        setNotConnected(true);
+        setResults(null);
+      } else {
+        setError(errorMessage(e));
+      }
     } finally {
       setBusy(false);
     }
@@ -99,11 +107,13 @@ function ProductPicker({ label, onPick }: { label: string; onPick: (p: KifliProd
   async function pick(p: KifliProduct) {
     setBusy(true);
     setError(null);
+    setNotConnected(false);
     try {
       const details = await api.getKifliProduct(p.product_id);
       onPick({ ...details, image_url: p.image_url ?? details.image_url });
     } catch (e) {
-      setError(errorMessage(e));
+      if (isKifliNotConnected(e)) setNotConnected(true);
+      else setError(errorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -136,6 +146,7 @@ function ProductPicker({ label, onPick }: { label: string; onPick: (p: KifliProd
         </button>
       </div>
       {error && <p className="text-sm text-red-600">{error}</p>}
+      {notConnected && <KifliConnectPrompt />}
       {results?.length === 0 && <p className="text-sm text-gray-500">Nincs találat.</p>}
       {results && results.length > 0 && (
         <ul className="divide-y divide-gray-100 rounded-md border border-gray-200 bg-white">

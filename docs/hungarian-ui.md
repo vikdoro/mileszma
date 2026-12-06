@@ -71,6 +71,15 @@ These exact strings are pinned by tests. Use them verbatim.
 | Empty list | `Még nincs étel.` |
 | Row meta | `<servings> adag · <ingredient_count> hozzávaló` |
 
+`KifliConnection` (`src/components/KifliConnection.tsx`, milestone 2 feature 4):
+
+| Where | Text |
+|---|---|
+| Prompt, first line (bold) | `A Kifli nincs csatlakoztatva.` |
+| Prompt, explanation | `Termékeket keresni csak akkor tudsz, ha csatlakozol a Kifli-fiókodhoz. A csatlakozás új lapon nyílik, utána gyere vissza ide, és keress újra.` |
+| Prompt, link (href `/api/kifli/login`, new tab) | `Csatlakozás a Kiflihez` |
+| Connected | `Kifli csatlakoztatva` |
+
 `errorMessage(err)` in `src/api/client.ts`:
 
 | Input | Text |
@@ -98,7 +107,7 @@ The remaining pages aren't pinned by tests, but they must use these strings:
   - Ingredient row, buttons and fallbacks: source buttons `Otthon` / `Kifli`; remove button `Eltávolítás` with `aria-label` `Eltávolítás: <label>`; the fallback label `<n>. hozzávaló`.
   - Meals it suits (milestone 1 feature 7): fieldset legend `Étkezések`, hint `Melyik étkezésekhez illik? Ha egyiket sem jelölöd be, mindegyikhez.`, one checkbox per meal labelled with the meal's name, `Minden étkezéshez illik.` when none is ticked, `Betöltés…` while loading, `Az étkezéseket nem sikerült betölteni.` on error.
   - Side (milestone 1 feature 7): fieldset legend `Köret`, radios `Egyik sem` / `Ez egy köret` / `Köret kell mellé`.
-  - Product search: placeholder `Keresés a Kiflin, pl. joghurt`, `aria-label` `Kifli keresés: <label>`, button `Keresés`, `Nincs találat.`, `· jelenleg nem kapható`. The product card's clear button is `Másik termék`.
+  - Product search: placeholder `Keresés a Kiflin, pl. joghurt`, `aria-label` `Kifli keresés: <label>`, button `Keresés`, `Nincs találat.`, `· jelenleg nem kapható`. The product card's clear button is `Másik termék`. A 409 `kifli_not_connected` from a search or a product pick shows the `KifliConnection` prompt (above) instead of a red error.
   - Validation messages:
     - `Adj nevet az ételnek.`
     - `Az adagszám legalább 1 legyen.`
