@@ -8,7 +8,7 @@ Terms used below: an **active day** is today or any later date; a **past day** i
 
 ## 1. Meals and team settings API
 
-Status: todo
+Status: done
 
 Store the meals list and the team list in SQLite and expose them through the backend API, starting with the five default meals and a team of one.
 

@@ -5,9 +5,11 @@ from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel
 
-from app.db import RecipeRepo
+from app.db import RecipeRepo, SettingsError, SettingsRepo
 from app.kifli.gateway import KifliGateway, KifliNotConnected
-from app.models import KifliProduct, Recipe, RecipeIn, RecipeSummary, ShoppingPlan, ShoppingRequest
+from app.models import (
+    KifliProduct, Recipe, RecipeIn, RecipeSummary, SettingItem, SettingItemsIn, ShoppingPlan, ShoppingRequest,
+)
 from app.planner import plan_shopping
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
@@ -27,6 +29,7 @@ class CartResult(BaseModel):
 
 def create_app(db_path: str, gateway: KifliGateway) -> FastAPI:
     repo = RecipeRepo(db_path)
+    settings = SettingsRepo(db_path)
     app = FastAPI(title="Kifli recipes")
 
     @app.exception_handler(KifliNotConnected)
@@ -65,6 +68,30 @@ def create_app(db_path: str, gateway: KifliGateway) -> FastAPI:
         if not repo.delete(recipe_id):
             raise HTTPException(404, "recipe_not_found")
         return Response(status_code=204)
+
+    # --- Settings ----------------------------------------------------------------------------
+
+    @app.get("/api/settings/meals")
+    def get_meals() -> list[SettingItem]:
+        return settings.list_meals()
+
+    @app.put("/api/settings/meals")
+    def put_meals(body: SettingItemsIn) -> list[SettingItem]:
+        try:
+            return settings.save_meals(body)
+        except SettingsError as err:
+            raise HTTPException(422, str(err)) from err
+
+    @app.get("/api/settings/team")
+    def get_team() -> list[SettingItem]:
+        return settings.list_team()
+
+    @app.put("/api/settings/team")
+    def put_team(body: SettingItemsIn) -> list[SettingItem]:
+        try:
+            return settings.save_team(body)
+        except SettingsError as err:
+            raise HTTPException(422, str(err)) from err
 
     # --- Shopping ----------------------------------------------------------------------------
 

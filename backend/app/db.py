@@ -1,12 +1,13 @@
 """SQLite storage for recipes. See docs/recipe-cart-app.md#design (Database)."""
 
 import json
+import secrets
 import sqlite3
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
-from app.models import Ingredient, KifliProduct, Recipe, RecipeIn, RecipeSummary
+from app.models import Ingredient, KifliProduct, Recipe, RecipeIn, RecipeSummary, SettingItem, SettingItemIn
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS recipes (
@@ -28,11 +29,46 @@ CREATE TABLE IF NOT EXISTS ingredients (
     kifli_product_json TEXT
 );
 CREATE INDEX IF NOT EXISTS ingredients_recipe ON ingredients(recipe_id, position);
+CREATE TABLE IF NOT EXISTS meals (
+    id TEXT PRIMARY KEY,
+    position INTEGER NOT NULL,
+    name TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS team (
+    id TEXT PRIMARY KEY,
+    position INTEGER NOT NULL,
+    name TEXT NOT NULL
+);
 """
+
+DEFAULT_MEALS = [
+    SettingItem(id="reggeli", name="Reggeli"),
+    SettingItem(id="tizorai", name="Tízórai"),
+    SettingItem(id="ebed", name="Ebéd"),
+    SettingItem(id="uzsonna", name="Uzsonna"),
+    SettingItem(id="vacsora", name="Vacsora"),
+]
+DEFAULT_TEAM = [SettingItem(id="me", name="Én")]
+
+
+class SettingsError(ValueError):
+    pass
 
 
 def _now() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+@contextmanager
+def connect(path: str):
+    conn = sqlite3.connect(path)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    try:
+        with conn:
+            yield conn
+    finally:
+        conn.close()
 
 
 class RecipeRepo:
@@ -42,16 +78,8 @@ class RecipeRepo:
         with self._conn() as conn:
             conn.executescript(SCHEMA)
 
-    @contextmanager
     def _conn(self):
-        conn = sqlite3.connect(self.path)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA foreign_keys = ON")
-        try:
-            with conn:
-                yield conn
-        finally:
-            conn.close()
+        return connect(self.path)
 
     def get(self, recipe_id: int) -> Recipe | None:
         with self._conn() as conn:
@@ -127,3 +155,72 @@ class RecipeRepo:
             ).fetchall()
         summaries = [RecipeSummary(**dict(row)) for row in rows]
         return sorted(summaries, key=lambda s: s.title.lower())
+
+
+class _OrderedList:
+    """One ordered list of {id, name} items stored in its own table."""
+
+    def __init__(self, path: str, table: str, id_prefix: str, defaults: list[SettingItem]):
+        self.path = path
+        self.table = table
+        self.id_prefix = id_prefix
+        with connect(path) as conn:
+            if conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0:
+                self._write(conn, defaults)
+
+    def list(self) -> list[SettingItem]:
+        with connect(self.path) as conn:
+            return self._load(conn)
+
+    def save(self, items: list[SettingItemIn]) -> list[SettingItem]:
+        with connect(self.path) as conn:
+            current = {item.id for item in self._load(conn)}
+            given = [item.id for item in items if item.id is not None]
+            if len(set(given)) != len(given):
+                raise SettingsError("duplicate_id")
+            if any(i not in current for i in given):
+                raise SettingsError("unknown_id")
+            taken = current | set(given)
+            resolved = []
+            for item in items:
+                item_id = item.id
+                while item_id is None:
+                    candidate = f"{self.id_prefix}{secrets.token_hex(4)}"
+                    if candidate not in taken:
+                        item_id = candidate
+                        taken.add(item_id)
+                resolved.append(SettingItem(id=item_id, name=item.name))
+            conn.execute(f"DELETE FROM {self.table}")
+            self._write(conn, resolved)
+            return self._load(conn)
+
+    def _write(self, conn: sqlite3.Connection, items: list[SettingItem]) -> None:
+        conn.executemany(
+            f"INSERT INTO {self.table} (id, position, name) VALUES (?, ?, ?)",
+            [(item.id, pos, item.name) for pos, item in enumerate(items)],
+        )
+
+    def _load(self, conn: sqlite3.Connection) -> list[SettingItem]:
+        rows = conn.execute(f"SELECT id, name FROM {self.table} ORDER BY position").fetchall()
+        return [SettingItem(id=row["id"], name=row["name"]) for row in rows]
+
+
+class SettingsRepo:
+    def __init__(self, path: str):
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        with connect(path) as conn:
+            conn.executescript(SCHEMA)
+        self._meals = _OrderedList(path, "meals", "m_", DEFAULT_MEALS)
+        self._team = _OrderedList(path, "team", "p_", DEFAULT_TEAM)
+
+    def list_meals(self) -> list[SettingItem]:
+        return self._meals.list()
+
+    def save_meals(self, items: list[SettingItemIn]) -> list[SettingItem]:
+        return self._meals.save(items)
+
+    def list_team(self) -> list[SettingItem]:
+        return self._team.list()
+
+    def save_team(self, items: list[SettingItemIn]) -> list[SettingItem]:
+        return self._team.save(items)

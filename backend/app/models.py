@@ -10,6 +10,9 @@ Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, ma
 IngredientName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 
 
+SettingName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
 class Pack(BaseModel):
     amount: float
     unit: Literal["g", "ml", "pcs"]
@@ -73,6 +76,19 @@ class RecipeSummary(BaseModel):
     servings: int
     ingredient_count: int
     updated_at: str
+
+
+class SettingItemIn(BaseModel):
+    id: str | None = None
+    name: SettingName
+
+
+class SettingItem(BaseModel):
+    id: str
+    name: str
+
+
+SettingItemsIn = Annotated[list[SettingItemIn], Field(min_length=1)]
 
 
 class ShoppingSelection(BaseModel):
