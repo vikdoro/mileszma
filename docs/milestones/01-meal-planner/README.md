@@ -196,7 +196,7 @@ Depends on: 1, 4, 11, 13.
 
 ## 16. Progress summary
 
-Status: todo
+Status: done
 
 Show how many slots in the visible range are planned (dishes, not cooking or leftovers) and how many different dishes they use.
 

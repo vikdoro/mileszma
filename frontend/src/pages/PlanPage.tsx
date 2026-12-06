@@ -8,6 +8,8 @@ import { TeamEditor } from "../components/plan/TeamEditor";
 import type { PlanEntry, PlanSlot, PlanSlotIn, Recipe, RecipeSummary, SettingItem } from "../api/types";
 import { PRESETS, dayInfo, defaultRange, fromToday, rangeDays, rangeLength, todayIso, withEnd, withPreset, withStart } from "../lib/dates";
 import type { DateRange } from "../lib/dates";
+import { isPlanned, planProgress } from "../lib/progress";
+import type { PlanProgress } from "../lib/progress";
 import { leftoversLabel, newDishBody, notCookingLabel, notCookingSlot, placementNote, withCook, withLeftover, withPlacement, withServings, withoutLeftover, withoutPlacement, withoutUnknownCooks } from "../lib/picker";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -140,6 +142,21 @@ function EntryChip({
   );
 }
 
+function ProgressSummary({ progress }: { progress: PlanProgress }) {
+  const pct = progress.total === 0 ? 0 : (progress.planned / progress.total) * 100;
+  return (
+    <div className="flex items-center gap-3">
+      <div aria-hidden="true" className="hidden h-1.5 w-[120px] flex-none overflow-hidden rounded-full bg-gray-200 sm:block">
+        <div className="h-full bg-green-700" style={{ width: `${pct}%` }} />
+      </div>
+      <p data-testid="plan-summary" className="text-sm text-gray-500">
+        <b className="font-bold text-gray-900">{`${progress.planned} / ${progress.total}`}</b>
+        {` étkezés megtervezve · ${progress.dishes} különböző étel`}
+      </p>
+    </div>
+  );
+}
+
 function DayCard({
   date,
   today,
@@ -164,10 +181,7 @@ function DayCard({
   onOpenLeftover: (date: string, meal: SettingItem, dish: number | null) => void;
 }) {
   const info = dayInfo(date, today);
-  const planned = meals.filter((m) => {
-    const s = slots.get(slotKey(date, m.id));
-    return s && (s.not_cooking || s.entries.length > 0);
-  }).length;
+  const planned = meals.filter((m) => isPlanned(slots.get(slotKey(date, m.id)))).length;
   const full = planned === meals.length;
   const headerTint = info.isToday ? "bg-[#e7f2e5]" : info.isWeekend ? "bg-[#fafaf6]" : "bg-white";
 
@@ -272,6 +286,7 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
   }, [start, end]);
 
   const ready = meals !== null && team !== null && dishes !== null;
+  const progress = useMemo(() => (ready ? planProgress(slots, rangeDays(range), meals) : null), [ready, slots, range, meals]);
   const dishList = useMemo(() => (dishes ? [...dishes.values()] : []), [dishes]);
   const closeSheet = useCallback(() => setSheet(null), []);
 
@@ -403,6 +418,7 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
           )}
         </div>
       </div>
+      {progress && <ProgressSummary progress={progress} />}
       {(loadError || metaError) && (
         <p role="alert" className="text-sm text-red-600">
           {LOAD_ERROR}
