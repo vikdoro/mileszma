@@ -1,4 +1,5 @@
-"""Meal plan API. See docs/milestones/01-meal-planner/03-meal-plan-api.md."""
+"""Meal plan API. See docs/milestones/01-meal-planner/03-meal-plan-api.md and
+docs/milestones/02-dishes-and-ingredients/02-ingredient-override-in-the-plan-api.md (`ingredients` key)."""
 
 import pytest
 from fastapi.testclient import TestClient
@@ -46,12 +47,12 @@ def get_range(client, start="2026-12-01", end="2026-12-31"):
     return r.json()
 
 
-def placement(dish, servings=None, cook=None):
-    return {"leftover": False, "dish": dish, "servings": servings, "cook": cook}
+def placement(dish, servings=None, cook=None, ingredients=None):
+    return {"leftover": False, "dish": dish, "servings": servings, "cook": cook, "ingredients": ingredients}
 
 
 def leftover(dish=None):
-    return {"leftover": True, "dish": dish, "servings": None, "cook": None}
+    return {"leftover": True, "dish": dish, "servings": None, "cook": None, "ingredients": None}
 
 
 def slot(entries, day=DAY, meal="ebed", not_cooking=False):

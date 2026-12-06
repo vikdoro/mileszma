@@ -8,6 +8,8 @@ from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from pathlib import Path
 
+from pydantic import TypeAdapter
+
 from app.models import (
     Ingredient, KifliProduct, PlanEntry, PlanSlot, Recipe, RecipeIn, RecipeSummary, SettingItem, SettingItemIn,
 )
@@ -64,6 +66,7 @@ CREATE TABLE IF NOT EXISTS plan_entries (
     recipe_id INTEGER REFERENCES recipes(id) ON DELETE CASCADE,
     servings INTEGER,
     cook TEXT,
+    ingredients_json TEXT,
     FOREIGN KEY (date, meal_id) REFERENCES plan_slots(date, meal_id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS plan_entries_slot ON plan_entries(date, meal_id, position);
@@ -75,6 +78,8 @@ CREATE TABLE IF NOT EXISTS plan_history (
     entries_json TEXT NOT NULL
 );
 """
+
+_INGREDIENTS = TypeAdapter(list[Ingredient])
 
 DEFAULT_MEALS = [
     SettingItem(id="reggeli", name="Reggeli"),
@@ -120,6 +125,9 @@ def migrate(conn: sqlite3.Connection) -> None:
     columns = {row["name"] for row in conn.execute("PRAGMA table_info(recipes)")}
     if "side" not in columns:
         conn.execute("ALTER TABLE recipes ADD COLUMN side TEXT NOT NULL DEFAULT 'none'")
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(plan_entries)")}
+    if "ingredients_json" not in columns:
+        conn.execute("ALTER TABLE plan_entries ADD COLUMN ingredients_json TEXT")
 
 
 class RecipeRepo:
@@ -246,12 +254,14 @@ class PlanRepo:
             ).fetchall()
             entries: dict[tuple[str, str], list[PlanEntry]] = {}
             for e in conn.execute(
-                "SELECT date, meal_id, leftover, recipe_id, servings, cook FROM plan_entries"
+                "SELECT date, meal_id, leftover, recipe_id, servings, cook, ingredients_json FROM plan_entries"
                 " WHERE date BETWEEN ? AND ? ORDER BY date, meal_id, position",
                 (start.isoformat(), end.isoformat()),
             ):
                 entries.setdefault((e["date"], e["meal_id"]), []).append(PlanEntry(
                     leftover=bool(e["leftover"]), dish=e["recipe_id"], servings=e["servings"], cook=e["cook"],
+                    ingredients=_INGREDIENTS.validate_json(e["ingredients_json"])
+                    if e["ingredients_json"] is not None else None,
                 ))
         slots = []
         for row in slot_rows:
@@ -274,9 +284,11 @@ class PlanRepo:
                     (key, meal_id, int(not_cooking)),
                 )
                 conn.executemany(
-                    "INSERT INTO plan_entries (date, meal_id, position, leftover, recipe_id, servings, cook)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    [(key, meal_id, pos, int(e.leftover), e.dish, e.servings, e.cook)
+                    "INSERT INTO plan_entries"
+                    " (date, meal_id, position, leftover, recipe_id, servings, cook, ingredients_json)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    [(key, meal_id, pos, int(e.leftover), e.dish, e.servings, e.cook,
+                      None if e.ingredients is None else _INGREDIENTS.dump_json(e.ingredients).decode())
                      for pos, e in enumerate(entries)],
                 )
         return PlanSlot(date=day, meal=meal_id, not_cooking=not_cooking, entries=entries)

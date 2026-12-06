@@ -18,7 +18,7 @@ Depends on: none.
 
 ## 2. Ingredient override in the plan API
 
-Status: todo
+Status: done
 
 Let a placement carry an optional replacement ingredient list, stored with the plan and returned unchanged, validated like a dish's ingredients.
 

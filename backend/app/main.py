@@ -141,6 +141,7 @@ def create_app(db_path: str, gateway: KifliGateway, today: Callable[[], date] = 
                 leftover=e.leftover, dish=e.dish,
                 servings=None if e.leftover or e.servings == dishes[e.dish].servings else e.servings,
                 cook=None if e.leftover or e.cook == main_user else e.cook,
+                ingredients=None if e.leftover else e.ingredients,
             )
             for e in body.entries
         ]
