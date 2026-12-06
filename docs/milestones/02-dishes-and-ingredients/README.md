@@ -82,7 +82,7 @@ Depends on: 4, 5.
 
 ## 7. Dish list: search and missing ingredients
 
-Status: todo
+Status: done
 
 Add a name search to the dish list and mark dishes that have no ingredients, with a way to show only those.
 

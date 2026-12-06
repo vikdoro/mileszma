@@ -70,6 +70,13 @@ These exact strings are pinned by tests. Use them verbatim.
 | Buttons | `Új étel`, `Bevásárlás` |
 | Empty list | `Még nincs étel.` |
 | Row meta | `<servings> adag · <ingredient_count> hozzávaló` |
+| Search box `aria-label` / placeholder | `Étel keresése` / `Keresés név szerint…` |
+| Clear button `aria-label` | `Keresés törlése` |
+| Filter checkbox | `Csak hozzávaló nélküliek` |
+| Count | `<n> étel`, narrowed `<shown> / <total> étel` |
+| No search match | `Nincs ilyen nevű étel.` |
+| Filter finds none | `Minden ételnek van hozzávalója.` |
+| Row marker (`ingredient_count` 0) | `nincs hozzávaló` (replaces `0 hozzávaló` in the row meta) |
 
 `KifliConnection` (`src/components/KifliConnection.tsx`, milestone 2 feature 4):
 
