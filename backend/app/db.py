@@ -96,7 +96,7 @@ class SettingsError(ValueError):
 
 
 class InUseError(Exception):
-    """A meal or team member can't be removed because the plan still uses it on an active day."""
+    """A meal, team member or dish can't be removed because the plan still uses it on an active day."""
 
     def __init__(self, code: str, items: list[dict]):
         super().__init__(code)
@@ -175,9 +175,22 @@ class RecipeRepo:
             self._write_ingredients(conn, recipe_id, data.ingredients)
             return self._load(conn, recipe_id)
 
-    def delete(self, recipe_id: int) -> bool:
+    def delete(self, recipe_id: int, today: date) -> bool:
         with self._conn() as conn:
-            return conn.execute("DELETE FROM recipes WHERE id = ?", (recipe_id,)).rowcount > 0
+            row = conn.execute("SELECT title FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
+            if row is None:
+                return False
+            dates = [
+                r["date"] for r in conn.execute(
+                    "SELECT DISTINCT date FROM plan_entries WHERE recipe_id = ? AND date >= ? ORDER BY date",
+                    (recipe_id, today.isoformat()),
+                )
+            ]
+            if dates:
+                raise InUseError("dish_in_use", [{"id": recipe_id, "name": row["title"], "dates": dates}])
+            _remove_dish_from_plan(conn, recipe_id, row["title"])
+            conn.execute("DELETE FROM recipes WHERE id = ?", (recipe_id,))
+            return True
 
     @staticmethod
     def _write_meals(conn: sqlite3.Connection, recipe_id: int, meals: list[str]) -> None:
@@ -356,6 +369,49 @@ def _remove_cooks(conn: sqlite3.Connection, removed: list[SettingItem], today: d
     if blocked:
         raise InUseError("cook_in_use", blocked)
     conn.executemany("UPDATE plan_entries SET cook = NULL WHERE cook = ?", [(p.id,) for p in removed])
+
+
+def _remove_dish_from_plan(conn: sqlite3.Connection, recipe_id: int, title: str) -> None:
+    """Archive the dish's entries in past slots by name, then drop or blank them and remove emptied slots."""
+    slots = conn.execute(
+        "SELECT s.date, s.meal_id, COALESCE(m.name, s.meal_id) AS meal_name FROM plan_slots s"
+        " LEFT JOIN meals m ON m.id = s.meal_id"
+        " WHERE EXISTS (SELECT 1 FROM plan_entries e WHERE e.date = s.date AND e.meal_id = s.meal_id"
+        " AND e.recipe_id = ?)"
+        " ORDER BY s.date, m.position IS NULL, m.position, s.meal_id",
+        (recipe_id,),
+    ).fetchall()
+    for slot in slots:
+        key = (slot["date"], slot["meal_id"])
+        lost = [
+            {"dish": title, "leftover": bool(row["leftover"])}
+            for row in conn.execute(
+                "SELECT leftover FROM plan_entries WHERE date = ? AND meal_id = ? AND recipe_id = ?"
+                " ORDER BY position",
+                (*key, recipe_id),
+            )
+        ]
+        conn.execute(
+            "INSERT INTO plan_history (date, meal_name, not_cooking, entries_json) VALUES (?, ?, 0, ?)",
+            (slot["date"], slot["meal_name"], json.dumps(lost)),
+        )
+        conn.execute(
+            "DELETE FROM plan_entries WHERE date = ? AND meal_id = ? AND recipe_id = ? AND leftover = 0",
+            (*key, recipe_id),
+        )
+        has_dishless = conn.execute(
+            "SELECT 1 FROM plan_entries WHERE date = ? AND meal_id = ? AND leftover = 1 AND recipe_id IS NULL",
+            key,
+        ).fetchone()
+        if has_dishless:
+            conn.execute("DELETE FROM plan_entries WHERE date = ? AND meal_id = ? AND recipe_id = ?", (*key, recipe_id))
+        else:
+            conn.execute(
+                "UPDATE plan_entries SET recipe_id = NULL WHERE date = ? AND meal_id = ? AND recipe_id = ?",
+                (*key, recipe_id),
+            )
+        if not conn.execute("SELECT 1 FROM plan_entries WHERE date = ? AND meal_id = ?", key).fetchone():
+            conn.execute("DELETE FROM plan_slots WHERE date = ? AND meal_id = ?", key)
 
 
 class _OrderedList:

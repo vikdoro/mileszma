@@ -31,7 +31,7 @@ Depends on: none.
 
 ## 3. Deleting a dish that is used in the plan
 
-Status: todo
+Status: done
 
 Define and implement what deleting a dish does when it appears in the plan: block it while an active day uses it, and on past days keep a name-only history record before the slots lose it.
 

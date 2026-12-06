@@ -78,7 +78,11 @@ def create_app(db_path: str, gateway: KifliGateway, today: Callable[[], date] = 
 
     @app.delete("/api/recipes/{recipe_id}", status_code=204)
     def delete_recipe(recipe_id: int) -> Response:
-        if not repo.delete(recipe_id):
+        try:
+            found = repo.delete(recipe_id, today())
+        except InUseError as err:
+            raise HTTPException(409, {"code": err.code, "items": err.items}) from err
+        if not found:
             raise HTTPException(404, "recipe_not_found")
         return Response(status_code=204)
 

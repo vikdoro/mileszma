@@ -152,11 +152,15 @@ def test_several_blocked_meals_in_setting_order_with_stored_names(client, db):
     assert snapshot(client, db) == before
 
 
-def test_slot_emptied_by_dish_deletion_does_not_block(client, db):
-    gulyas = make_dish(client, "Gulyás")
-    put_slot(client, {"entries": [{"dish": gulyas}]}, LATER)
-    put_slot(client, {"entries": [{"dish": gulyas}]}, PAST)
-    assert client.delete(f"/api/recipes/{gulyas}").status_code == 204
+def test_empty_slot_row_does_not_block(client, db):
+    # Deleting a dish now removes the slots it empties (M2 feature 3), so an empty row is made directly.
+    conn = sqlite3.connect(db)
+    try:
+        with conn:
+            conn.execute("INSERT INTO plan_slots (date, meal_id, not_cooking) VALUES (?, 'ebed', 0)", (LATER,))
+            conn.execute("INSERT INTO plan_slots (date, meal_id, not_cooking) VALUES (?, 'ebed', 0)", (PAST,))
+    finally:
+        conn.close()
 
     r = client.put("/api/settings/meals", json=meals_without(client, "ebed"))
     assert r.status_code == 200
@@ -211,10 +215,13 @@ def test_past_only_meal_removed_and_history_written(client, db):
     finally:
         conn.close()
 
-    # History is a name-only record: later dish changes don't touch it.
+    # History is a name-only record: later dish changes don't touch it. (Gulyás is still used on LATER,
+    # so Saláta, used only on YESTERDAY, is the one deleted; that adds its own row, M2 feature 3.)
     client.put(f"/api/recipes/{salata}", json={"title": "Zöldsaláta", "servings": 4})
-    assert client.delete(f"/api/recipes/{gulyas}").status_code == 204
-    assert history(db) == expected_history
+    assert client.delete(f"/api/recipes/{salata}").status_code == 204
+    assert history(db) == expected_history + [
+        (YESTERDAY, "Vacsora", 0, [{"dish": "Zöldsaláta", "leftover": False}]),
+    ]
 
 
 def test_meal_without_slots_removed_leaves_no_history(client, db):

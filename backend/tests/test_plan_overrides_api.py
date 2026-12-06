@@ -202,9 +202,9 @@ def test_override_alongside_other_overrides_and_leftovers(client):
 
 def test_deleting_the_dish_removes_overridden_placements(client):
     tzatziki = make_dish(client)
-    put_slot(client, {"entries": [{"dish": tzatziki, "ingredients": OVERRIDE}]})
+    put_slot(client, {"entries": [{"dish": tzatziki, "ingredients": OVERRIDE}]}, day="2020-01-06")
     assert client.delete(f"/api/recipes/{tzatziki}").status_code == 204
-    assert get_range(client) == []
+    assert get_range(client, start="2020-01-01", end="2020-01-31") == []
 
 
 # --- Validation -----------------------------------------------------------------------------

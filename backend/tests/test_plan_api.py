@@ -218,15 +218,19 @@ def test_new_meal_accepted(client):
 # --- Deleting a dish ------------------------------------------------------------------------
 
 
-def test_deleting_dish_removes_its_entries(client):
+def test_deleting_dish_used_in_the_past_removes_its_entries(client):
+    # Past dates with the real clock; active-day use is blocked (M2 feature 3, test_dish_deletion_api.py).
     gulyas = make_dish(client, "Gulyás")
     salata = make_dish(client, "Saláta")
-    put_slot(client, {"entries": [{"dish": gulyas}, {"dish": salata}]})
-    put_slot(client, {"entries": [{"leftover": True, "dish": gulyas}]}, meal="vacsora")
-    put_slot(client, {"entries": [{"dish": gulyas}]}, day="2026-12-08")
+    put_slot(client, {"entries": [{"dish": gulyas}, {"dish": salata}]}, day="2020-01-06")
+    put_slot(client, {"entries": [{"leftover": True, "dish": gulyas}]}, day="2020-01-06", meal="vacsora")
+    put_slot(client, {"entries": [{"dish": gulyas}]}, day="2020-01-07")
 
     assert client.delete(f"/api/recipes/{gulyas}").status_code == 204
-    assert get_range(client) == [slot([placement(salata)])]
+    assert get_range(client, start="2020-01-01", end="2020-01-31") == [
+        slot([placement(salata)], day="2020-01-06"),
+        slot([leftover()], day="2020-01-06", meal="vacsora"),
+    ]
 
 
 # --- Validation -----------------------------------------------------------------------------
