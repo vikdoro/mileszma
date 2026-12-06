@@ -1,7 +1,8 @@
 // Spec: docs/milestones/01-meal-planner/09-dish-picker-add-and-remove.md
+// newDishTitle / newDishBody: docs/milestones/01-meal-planner/10-new-dish-from-the-picker.md
 import { describe, expect, it } from "vitest";
 import type { PlanEntry, PlanSlot } from "../api/types";
-import { matchDishes, normalizeTitle, withPlacement, withoutPlacement } from "./picker";
+import { DEFAULT_SERVINGS, matchDishes, newDishBody, newDishTitle, normalizeTitle, withPlacement, withoutPlacement } from "./picker";
 
 const dish = (id: number, title: string, meals: string[] = []) => ({ id, title, meals });
 const DISHES = [
@@ -85,5 +86,35 @@ describe("withoutPlacement", () => {
     expect(withoutPlacement(slot([place(1)]), 1)).toEqual({ not_cooking: false, entries: [] });
     expect(withoutPlacement(slot([place(1)]), 9)).toEqual({ not_cooking: false, entries: [place(1)] });
     expect(withoutPlacement(undefined, 1)).toEqual({ not_cooking: false, entries: [] });
+  });
+});
+
+describe("newDishTitle", () => {
+  it("offers the trimmed query unless it is empty or equals a dish title ignoring case, accents and spaces", () => {
+    expect(newDishTitle(DISHES, "")).toBeNull();
+    expect(newDishTitle(DISHES, "   ")).toBeNull();
+    expect(newDishTitle(DISHES, "Lecsó")).toBeNull();
+    expect(newDishTitle(DISHES, "  LECSO ")).toBeNull();
+    expect(newDishTitle(DISHES, "antivirag")).toBeNull();
+    expect(newDishTitle(DISHES, "  Halászlé  ")).toBe("Halászlé");
+    // A partial match is still a different name.
+    expect(newDishTitle(DISHES, "Lecs")).toBe("Lecs");
+    expect(newDishTitle(DISHES, "rizses hús")).toBe("rizses hús");
+    expect(newDishTitle([], "Rizs")).toBe("Rizs");
+  });
+});
+
+describe("newDishBody", () => {
+  it("is a dish with only a name and the default servings", () => {
+    expect(DEFAULT_SERVINGS).toBe(4);
+    expect(newDishBody("Halászlé")).toEqual({
+      title: "Halászlé",
+      servings: 4,
+      steps: [],
+      notes: "",
+      ingredients: [],
+      meals: [],
+      side: "none",
+    });
   });
 });

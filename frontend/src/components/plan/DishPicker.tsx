@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api/client";
 import type { PlanSlot, RecipeSummary, SettingItem } from "../../api/types";
 import { addDays } from "../../lib/dates";
-import { matchDishes } from "../../lib/picker";
+import { matchDishes, newDishTitle } from "../../lib/picker";
 import { SUGGEST_PAGE_SIZE, suggest, suggestionPage, suggestionReason } from "../../lib/suggest";
 import type { Suggestion } from "../../lib/suggest";
 
@@ -10,6 +10,7 @@ const HISTORY_DAYS = 60;
 
 const slotKey = (date: string, meal: string) => `${date}|${meal}`;
 const itemClass = "flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm text-gray-900 enabled:hover:bg-green-50 disabled:text-gray-500";
+const newDishClass = itemClass.replace("text-gray-900", "text-green-700");
 const headClass = "mx-1.5 mb-1 mt-2 flex items-center text-[11px] uppercase tracking-wide text-gray-500";
 
 // The slot's plan around the target date: the history response with cached (freshest) slots swapped in.
@@ -27,12 +28,14 @@ export function DishPicker({
   dishes,
   cachedSlots,
   onChoose,
+  onCreate,
 }: {
   date: string;
   meal: SettingItem;
   dishes: RecipeSummary[];
   cachedSlots: Map<string, PlanSlot>;
   onChoose: (dishId: number) => void;
+  onCreate: (title: string) => void;
 }) {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
@@ -63,6 +66,7 @@ export function DishPicker({
     [cachedSlots, date, meal.id],
   );
   const { fit, rest } = useMemo(() => matchDishes(dishes, query, meal.id), [dishes, query, meal.id]);
+  const newTitle = useMemo(() => newDishTitle(dishes, query), [dishes, query]);
   const searching = query.trim() !== "";
   const headings = fit.length > 0 && rest.length > 0;
 
@@ -119,6 +123,7 @@ export function DishPicker({
           if (e.key !== "Enter") return;
           const first = [...fit, ...rest].find((d) => !placed.has(d.id));
           if (first) onChoose(first.id);
+          else if (fit.length + rest.length === 0 && newTitle) onCreate(newTitle);
         }}
         className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-base text-gray-900 sm:text-sm"
       />
@@ -127,7 +132,18 @@ export function DishPicker({
         {fit.map(result)}
         {headings && <div className={headClass}>Minden más</div>}
         {rest.map(result)}
-        {fit.length === 0 && rest.length === 0 && <p className="px-2 py-2.5 text-sm text-gray-500">Nincs ilyen mentett étel.</p>}
+        {fit.length === 0 && rest.length === 0 && newTitle === null && <p className="px-2 py-2.5 text-sm text-gray-500">Nincs ilyen mentett étel.</p>}
+        {newTitle !== null && (
+          <button
+            type="button"
+            data-new-dish
+            onClick={() => onCreate(newTitle)}
+            className={`${newDishClass} ${fit.length + rest.length > 0 ? "border-t border-gray-200" : ""}`}
+          >
+            <span aria-hidden="true">+</span>
+            <Title title={`Új étel: „${newTitle}”`} />
+          </button>
+        )}
       </div>
     </>
   );

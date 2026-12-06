@@ -1,6 +1,6 @@
 // Pure helpers for the dish picker and dish panel.
 // Spec: docs/milestones/01-meal-planner/09-dish-picker-add-and-remove.md
-import type { PlanSlot, PlanSlotIn, RecipeSummary } from "../api/types";
+import type { PlanSlot, PlanSlotIn, RecipeIn, RecipeSummary } from "../api/types";
 
 export type PickerDish = Pick<RecipeSummary, "id" | "title" | "meals">;
 
@@ -36,4 +36,18 @@ export function withPlacement(slot: PlanSlot | undefined, dish: number): PlanSlo
 export function withoutPlacement(slot: PlanSlot | undefined, dish: number): PlanSlotIn {
   const entries = (slot?.entries ?? []).filter((e) => e.leftover || e.dish !== dish).map((e) => ({ ...e }));
   return { not_cooking: false, entries };
+}
+
+// Feature 10: docs/milestones/01-meal-planner/10-new-dish-from-the-picker.md
+export const DEFAULT_SERVINGS = 4;
+
+export function newDishTitle(dishes: PickerDish[], query: string): string | null {
+  const t = query.trim();
+  if (t === "") return null;
+  const n = normalizeTitle(t);
+  return dishes.some((d) => normalizeTitle(d.title) === n) ? null : t;
+}
+
+export function newDishBody(title: string): RecipeIn {
+  return { title, servings: DEFAULT_SERVINGS, steps: [], notes: "", ingredients: [], meals: [], side: "none" };
 }

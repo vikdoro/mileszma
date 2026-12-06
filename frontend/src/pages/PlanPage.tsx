@@ -1,22 +1,33 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
 import { DishPanel } from "../components/plan/DishPanel";
 import { DishPicker } from "../components/plan/DishPicker";
 import { Sheet } from "../components/plan/Sheet";
-import type { PlanEntry, PlanSlot, PlanSlotIn, RecipeSummary, SettingItem } from "../api/types";
+import type { PlanEntry, PlanSlot, PlanSlotIn, Recipe, RecipeSummary, SettingItem } from "../api/types";
 import { PRESETS, dayInfo, defaultRange, fromToday, rangeDays, rangeLength, todayIso, withEnd, withPreset, withStart } from "../lib/dates";
 import type { DateRange } from "../lib/dates";
-import { withPlacement, withoutPlacement } from "../lib/picker";
+import { newDishBody, withPlacement, withoutPlacement } from "../lib/picker";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const LOAD_ERROR = "A tervet nem sikerült betölteni.";
 const SAVE_ERROR = "A változást nem sikerült menteni.";
+const CREATE_ERROR = "Az ételt nem sikerült létrehozni.";
 
 type Sheet =
   | { kind: "picker"; date: string; meal: SettingItem }
   | { kind: "panel"; date: string; meal: SettingItem; dish: number };
 
 const slotKey = (date: string, meal: string) => `${date}|${meal}`;
+
+const toSummary = (r: Recipe): RecipeSummary => ({
+  id: r.id,
+  title: r.title,
+  servings: r.servings,
+  ingredient_count: r.ingredients.length,
+  updated_at: r.updated_at,
+  meals: r.meals,
+  side: r.side,
+});
 
 function RangeBar({
   range,
@@ -203,9 +214,11 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
   const [slots, setSlots] = useState<Map<string, PlanSlot>>(() => new Map());
   const [metaError, setMetaError] = useState(false);
   const [loadError, setLoadError] = useState(false);
-  const [saveError, setSaveError] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState<Set<string>>(() => new Set());
   const [sheet, setSheet] = useState<Sheet | null>(null);
+  const slotsRef = useRef(slots);
+  slotsRef.current = slots;
 
   useEffect(() => {
     let alive = true;
@@ -248,9 +261,17 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
   const dishList = useMemo(() => (dishes ? [...dishes.values()] : []), [dishes]);
   const closeSheet = useCallback(() => setSheet(null), []);
 
-  async function save(date: string, meal: string, body: PlanSlotIn) {
+  const mark = (key: string, on: boolean) =>
+    setSaving((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+
+  // Writes the slot; the caller owns the slot's saving mark. Resolves to whether it worked.
+  async function put(date: string, meal: string, body: PlanSlotIn): Promise<boolean> {
     const key = slotKey(date, meal);
-    setSaving((prev) => new Set(prev).add(key));
     try {
       const saved = await api.putSlot(date, meal, body);
       setSlots((prev) => {
@@ -259,15 +280,21 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
         else next.delete(key);
         return next;
       });
-      setSaveError(false);
+      setSaveError(null);
+      return true;
     } catch {
-      setSaveError(true);
+      setSaveError(SAVE_ERROR);
+      return false;
+    }
+  }
+
+  async function save(date: string, meal: string, body: PlanSlotIn) {
+    const key = slotKey(date, meal);
+    mark(key, true);
+    try {
+      await put(date, meal, body);
     } finally {
-      setSaving((prev) => {
-        const next = new Set(prev);
-        next.delete(key);
-        return next;
-      });
+      mark(key, false);
     }
   }
 
@@ -278,6 +305,26 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
   const remove = (sh: Sheet, dish: number) => {
     setSheet(null);
     void save(sh.date, sh.meal.id, withoutPlacement(slots.get(slotKey(sh.date, sh.meal.id)), dish));
+  };
+  const create = async (sh: Sheet, title: string) => {
+    const key = slotKey(sh.date, sh.meal.id);
+    setSheet(null);
+    mark(key, true);
+    try {
+      let created: Recipe;
+      try {
+        created = await api.createRecipe(newDishBody(title));
+      } catch {
+        setSaveError(CREATE_ERROR);
+        return;
+      }
+      setDishes((prev) => new Map(prev ?? []).set(created.id, toSummary(created)));
+      if (await put(sh.date, sh.meal.id, withPlacement(slotsRef.current.get(key), created.id))) {
+        setSheet((cur) => cur ?? { kind: "panel", date: sh.date, meal: sh.meal, dish: created.id });
+      }
+    } finally {
+      mark(key, false);
+    }
   };
 
   return (
@@ -293,7 +340,7 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
       )}
       {saveError && (
         <p role="alert" className="text-sm text-red-600">
-          {SAVE_ERROR}
+          {saveError}
         </p>
       )}
       {!ready && !loadError && !metaError && <p className="text-gray-500">Betöltés…</p>}
@@ -328,6 +375,7 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
               dishes={dishList}
               cachedSlots={slots}
               onChoose={(dish) => choose(sheet, dish)}
+              onCreate={(title) => void create(sheet, title)}
             />
           ) : (
             <DishPanel dishId={sheet.dish} dishes={dishes} onRemove={() => remove(sheet, sheet.dish)} />

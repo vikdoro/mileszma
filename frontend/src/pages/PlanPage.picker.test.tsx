@@ -57,7 +57,7 @@ let store: Map<string, Slot>;
 let calls: string[];
 let puts: { url: string; body: unknown }[];
 
-function stubBackend(opts: { slots?: Slot[]; putFails?: boolean; planFailsOnce?: boolean } = {}) {
+function stubBackend(opts: { slots?: Slot[]; putFails?: boolean; planFailsOnce?: boolean; dishes?: typeof DISHES } = {}) {
   store = new Map((opts.slots ?? []).map((s) => [`${s.date}|${s.meal}`, s]));
   calls = [];
   puts = [];
@@ -70,7 +70,7 @@ function stubBackend(opts: { slots?: Slot[]; putFails?: boolean; planFailsOnce?:
       if (method === "GET") {
         if (url === "/api/settings/meals") return json(MEALS);
         if (url === "/api/settings/team") return json(TEAM);
-        if (url === "/api/recipes") return json(DISHES);
+        if (url === "/api/recipes") return json(opts.dishes ?? DISHES);
         const m = url.match(/^\/api\/plan\?start=(\d{4}-\d{2}-\d{2})&end=(\d{4}-\d{2}-\d{2})$/);
         if (m) {
           if (planFails) {
@@ -292,13 +292,15 @@ describe("PlanPage picker: search", () => {
     expect(puts).toEqual([{ url: "/api/plan/2030-03-07/vacsora", body: { not_cooking: false, entries: [place(1)] } }]);
   });
 
-  it("says so when nothing matches", async () => {
-    stubBackend();
+  it("says so when there are no saved dishes and the search is empty", async () => {
+    // Feature 10 replaced "no match" for a typed name with the "new dish" offer (PlanPage.newDish.test.tsx).
+    stubBackend({ dishes: [] });
     renderPlan();
     await loaded();
     const dlg = await openPicker(MA, "Ebéd");
-    await userEvent.type(within(dlg).getByRole("searchbox", { name: "Étel keresése" }), "zzz{Enter}");
     expect(within(dlg).getByText("Nincs ilyen mentett étel.")).toBeInTheDocument();
+    expect(within(dlg).queryByRole("button", { name: /^Új étel/ })).toBeNull();
+    await userEvent.type(within(dlg).getByRole("searchbox", { name: "Étel keresése" }), "{Enter}");
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(puts).toHaveLength(0);
   });

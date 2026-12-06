@@ -4,6 +4,7 @@ import { api, errorMessage } from "../api/client";
 import type { Ingredient, KifliProduct, RecipeIn, SettingItem, Side, Unit } from "../api/types";
 import { formatHuf, unitLabel } from "../lib/format";
 import { kifliProductUrl } from "../lib/kifli";
+import { DEFAULT_SERVINGS } from "../lib/picker";
 
 const UNITS: Unit[] = ["g", "dkg", "kg", "ml", "cl", "dl", "l", "pcs"];
 
@@ -306,7 +307,7 @@ export function DishEditPage() {
   const navigate = useNavigate();
 
   const [title, setTitle] = useState("");
-  const [servings, setServings] = useState("4");
+  const [servings, setServings] = useState(String(DEFAULT_SERVINGS));
   const [steps, setSteps] = useState("");
   const [notes, setNotes] = useState("");
   const [ingredients, setIngredients] = useState<IngredientDraft[]>([emptyDraft()]);

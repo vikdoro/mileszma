@@ -113,7 +113,7 @@ Depends on: 1, 3, 6.
 
 Status: done
 
-Open a picker on a slot with suggestions (from feature 4), a shuffle button and search over all dishes, add the chosen dish as a placement, and remove a placement from the dish's own panel, saving each change.
+Open a picker on a slot with suggestions (from feature 5), a shuffle button and search over all dishes, add the chosen dish as a placement, and remove a placement from the dish's own panel, saving each change.
 
 Done when:
 - Adding two dishes to one slot and reloading shows both.
@@ -124,7 +124,7 @@ Depends on: 5, 8.
 
 ## 10. New dish from the picker
 
-Status: todo
+Status: done
 
 Create a dish with just a name from the picker's search (default servings, no ingredients), place it in the slot, and offer a link to the full editor.
 
