@@ -101,8 +101,11 @@ The remaining pages aren't pinned by tests, but they must use these strings:
   - success message `<n> termék a Kifli kosaradba került.`, link `Tovább a Kifli pénztárhoz`
   - errors `Válassz legalább egy ételt.` and `Az adagszám legalább 1 legyen.`
 - **`DishEditPage`** (was `RecipeEditPage`):
-  - Headings: `Új étel` / `Étel szerkesztése`, `Betöltés…`, link `Vissza az ételekhez`, fields `Név`, `Adag`, `Hozzávalók`, `Hozzávaló hozzáadása`, `Elkészítés (soronként egy lépés)`, `Megjegyzés`.
+  - Headings: `Új étel` / `Étel szerkesztése`, `Betöltés…`, link `Vissza az ételekhez`, fields `Név`, `Adag`, `Hozzávaló hozzáadása`, `Elkészítés (soronként egy lépés)`, `Megjegyzés`.
+  - Section headings (`h2`): `Alapadatok`, `Étkezések és köret`, `Hozzávalók`, `Elkészítés és megjegyzés`.
+  - The page error and `Mentés` / `Törlés` sit in a bar fixed to the bottom of the screen.
   - Buttons: `Mentés`, `Törlés`, delete confirmation `Biztosan törlöd?` with `Igen, törlöm` / `Mégse`.
+  - Ingredient row strings live in `components/ingredients/IngredientRow.tsx` (product search and card in `ProductPicker.tsx` / `ProductCard.tsx` beside it).
   - Ingredient row, placeholders and labels: placeholders `Mennyiség` and `Hozzávaló`; `aria-label`s `Mennyiség: <label>`, `Mértékegység: <label>`, `Hozzávaló neve (<n>.)` and `Forrás: <label>`.
   - Ingredient row, buttons and fallbacks: source buttons `Otthon` / `Kifli`; remove button `Eltávolítás` with `aria-label` `Eltávolítás: <label>`; the fallback label `<n>. hozzávaló`.
   - Meals it suits (milestone 1 feature 7): fieldset legend `Étkezések`, hint `Melyik étkezésekhez illik? Ha egyiket sem jelölöd be, mindegyikhez.`, one checkbox per meal labelled with the meal's name, `Minden étkezéshez illik.` when none is ticked, `Betöltés…` while loading, `Az étkezéseket nem sikerült betölteni.` on error.

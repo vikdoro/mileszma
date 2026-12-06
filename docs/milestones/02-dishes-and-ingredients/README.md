@@ -56,7 +56,7 @@ Depends on: none.
 
 ## 5. Responsive dish editor layout
 
-Status: todo
+Status: done
 
 Rework the dish editor page so it is comfortable at 390px and on desktop: clear sections for the basics, meals and side, ingredients and steps, with large touch targets and a save button that is always reachable.
 
