@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { Ingredient, PlanEntry, RecipeSummary, SettingItem } from "../../api/types";
 import { OverrideEditor } from "./OverrideEditor";
@@ -79,6 +80,52 @@ function CookChoice({ entry, team, busy, onCook }: { entry: PlanEntry; team: Set
   );
 }
 
+// Feature 11 (M2): docs/milestones/02-dishes-and-ingredients/11-override-indicator-and-reset.md
+function OverrideStatus({ ingredients, busy, onReset }: { ingredients: Ingredient[]; busy: boolean; onReset: () => void }) {
+  const [confirming, setConfirming] = useState(false);
+  return (
+    <div>
+      <p className="mt-2 text-sm text-amber-800">
+        {ingredients.length === 0 ? "Módosított hozzávalók ennél az alkalomnál: nincs hozzávaló." : "Módosított hozzávalók ennél az alkalomnál."}
+      </p>
+      {confirming ? (
+        <>
+          <p className="mt-1 text-sm text-gray-700">Biztosan visszaállítod? A módosított lista elvész.</p>
+          <div className="mt-1 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setConfirming(false);
+                onReset();
+              }}
+              className="min-h-10 rounded-md bg-green-700 px-4 text-sm font-medium text-white hover:bg-green-800 disabled:opacity-50"
+            >
+              Igen, visszaállítom
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirming(false)}
+              className="min-h-10 rounded-md border border-gray-300 bg-white px-4 text-sm font-medium text-gray-800 hover:bg-gray-50"
+            >
+              Mégse
+            </button>
+          </div>
+        </>
+      ) : (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => setConfirming(true)}
+          className="inline-flex min-h-10 items-center text-sm text-green-700 underline disabled:opacity-40"
+        >
+          Eredeti hozzávalók visszaállítása
+        </button>
+      )}
+    </div>
+  );
+}
+
 function RemoveButton({ onRemove }: { onRemove: () => void }) {
   return (
     <button
@@ -114,6 +161,7 @@ export function DishPanel({
   onEdit,
   onEditDone,
   onSaveIngredients,
+  onResetIngredients,
 }: {
   dishId: number;
   dishes: Map<number, RecipeSummary>;
@@ -128,6 +176,7 @@ export function DishPanel({
   onEdit: () => void;
   onEditDone: () => void;
   onSaveIngredients: (list: Ingredient[]) => Promise<void>;
+  onResetIngredients: () => void; // clears the override (M2 feature 11)
 }) {
   const dish = dishes.get(dishId);
   if (editing && dish && entry) {
@@ -158,6 +207,7 @@ export function DishPanel({
           >
             Hozzávalók ennél az alkalomnál
           </button>
+          {Array.isArray(entry.ingredients) && <OverrideStatus ingredients={entry.ingredients} busy={busy} onReset={onResetIngredients} />}
         </>
       )}
       <RemoveButton onRemove={onRemove} />

@@ -114,7 +114,7 @@ function EntryChip({
   onOpenLeftover: (dish: number | null) => void;
 }) {
   const title = entry.dish === null ? null : (dishes.get(entry.dish)?.title ?? "Ismeretlen étel");
-  const base = "inline-flex max-w-full items-center gap-2 break-words rounded-full border px-3 py-1 text-left text-sm";
+  const base = "inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-0.5 break-words rounded-2xl border px-3 py-1 text-left text-sm";
 
   if (entry.leftover) {
     return (
@@ -141,6 +141,11 @@ function EntryChip({
     >
       <span className="min-w-0 break-words">{title}</span>
       {small && <small className="whitespace-nowrap text-xs text-gray-500">{small}</small>}
+      {Array.isArray(entry.ingredients) && (
+        <span data-override className="whitespace-nowrap text-xs font-medium text-amber-800">
+          módosított hozzávalók
+        </span>
+      )}
     </button>
   );
 }
@@ -362,6 +367,9 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
       mark(key, false);
     }
   };
+  // Feature 11 (M2): docs/milestones/02-dishes-and-ingredients/11-override-indicator-and-reset.md
+  const resetIngredients = (sh: SlotSheet, dish: number) =>
+    void save(sh.date, sh.meal.id, withIngredients(slots.get(slotKey(sh.date, sh.meal.id)), dish, null));
   const addLeftover = (sh: SlotSheet, dish: number | null) => {
     setSheet(null);
     void save(sh.date, sh.meal.id, withLeftover(slots.get(slotKey(sh.date, sh.meal.id)), dish));
@@ -536,6 +544,7 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
                 )
               }
               onSaveIngredients={(list) => saveIngredients(sheet, sheet.dish, list)}
+              onResetIngredients={() => resetIngredients(sheet, sheet.dish)}
             />
           )}
         </Sheet>

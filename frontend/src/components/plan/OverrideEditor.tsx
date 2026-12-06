@@ -1,9 +1,10 @@
 // Ingredient list of one placement, edited for that occasion only.
 // Spec: docs/milestones/02-dishes-and-ingredients/10-ingredient-override-for-one-occasion.md
+// Feature 11 (M2): an unchanged save sends nothing (docs/milestones/02-dishes-and-ingredients/11-override-indicator-and-reset.md).
 import { useEffect, useRef, useState } from "react";
 import { api, errorMessage } from "../../api/client";
 import type { Ingredient } from "../../api/types";
-import { type IngredientDraft, emptyDraft, fromDraft, ingredientsError, toDraft } from "../../lib/ingredientDraft";
+import { type IngredientDraft, emptyDraft, fromDraft, ingredientsError, sameIngredients, toDraft } from "../../lib/ingredientDraft";
 import { IngredientRow } from "../ingredients/IngredientRow";
 
 const TITLE = "Hozzávalók ennél az alkalomnál";
@@ -24,6 +25,8 @@ export function OverrideEditor({
 }) {
   // The starting list is read once, when the editor opens.
   const [drafts, setDrafts] = useState<IngredientDraft[] | null>(() => (override ? override.map(toDraft) : null));
+  // The list the editor opened with (feature 11), to tell an unchanged save from a real one.
+  const start = useRef<Ingredient[] | null>(drafts ? drafts.map(fromDraft) : null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const alive = useRef(true);
@@ -38,7 +41,12 @@ export function OverrideEditor({
   useEffect(() => {
     if (override) return;
     api.getRecipe(dishId).then(
-      (r) => alive.current && setDrafts(r.ingredients.map(toDraft)),
+      (r) => {
+        if (!alive.current) return;
+        const initial = r.ingredients.map(toDraft);
+        start.current = initial.map(fromDraft);
+        setDrafts(initial);
+      },
       () => alive.current && setLoadFailed(true),
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one fetch per opening
@@ -46,6 +54,10 @@ export function OverrideEditor({
 
   async function save() {
     if (busy || !drafts) return;
+    if (start.current && sameIngredients(drafts.map(fromDraft), start.current)) {
+      onDone();
+      return;
+    }
     const problem = ingredientsError(drafts);
     if (problem) {
       setError(problem);

@@ -133,7 +133,7 @@ Depends on: 2, 5, 6.
 
 ## 11. Override indicator and reset
 
-Status: todo
+Status: done
 
 Show on the chip and in the panel that a placement differs from its dish, and let the user reset it to the dish's list.
 

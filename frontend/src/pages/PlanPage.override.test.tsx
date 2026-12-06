@@ -323,14 +323,18 @@ describe("PlanPage: ingredient override for one occasion", () => {
     await editorClosed(dlg);
   });
 
-  it("an override equal to the dish's list is still saved as given", async () => {
+  // Changed by M2 feature 11 (11-override-indicator-and-reset.md): saving the list unchanged sends nothing,
+  // so it never creates an override (and a "módosított" marker) equal to the dish.
+  it("saving the dish's list unchanged sends nothing and closes the editor", async () => {
     stubBackend({ slots: [slot(TODAY, "ebed", [place(1)])] });
     renderPlan();
     await loaded();
     const dlg = await openPanel(MA, "Ebéd", "Paprikás csirke");
     const ed = await openEditor(dlg);
     await save(ed);
-    expect(puts[0].body).toEqual({ not_cooking: false, entries: [place(1, { ingredients: [CHICKEN, SOUR_CREAM, ONION] })] });
+    await editorClosed(dlg);
+    expect(puts).toHaveLength(0);
+    expect(store.get(`${TODAY}|ebed`)!.entries).toEqual([place(1)]);
   });
 
   it("swaps a Kifli product as in the dish editor and saves the new snapshot", async () => {
@@ -482,6 +486,8 @@ describe("PlanPage: ingredient override for one occasion", () => {
     await loaded();
     const dlg = await openPanel(MA, "Ebéd", "Paprikás csirke");
     const ed = await openEditor(dlg);
+    // Changed by M2 feature 11: an unchanged list sends nothing, so change something to reach the PUT.
+    await userEvent.click(within(ed).getByRole("button", { name: "Eltávolítás: Vöröshagyma" }));
     await save(ed);
     expect(await within(ed).findByRole("alert")).toHaveTextContent(
       "Néhány mező hibás. Ellenőrizd a neveket, a mennyiségeket és a mértékegységeket.",

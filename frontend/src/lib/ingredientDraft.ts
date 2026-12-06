@@ -63,3 +63,31 @@ export function ingredientsError(list: IngredientDraft[]): string | null {
   }
   return null;
 }
+
+function jsonEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const ka = Object.keys(a);
+  const kb = Object.keys(b);
+  if (ka.length !== kb.length) return false;
+  return ka.every((k) => Object.hasOwn(b, k) && jsonEqual((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
+}
+
+// Feature 11 (M2): is an edited override list the same as the one the editor opened with?
+// docs/milestones/02-dishes-and-ingredients/11-override-indicator-and-reset.md
+export function sameIngredients(a: Ingredient[], b: Ingredient[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((x, i) => {
+      const y = b[i];
+      return (
+        x.name.trim() === y.name.trim() &&
+        x.amount === y.amount &&
+        x.unit === y.unit &&
+        x.source === y.source &&
+        (x.source !== "kifli" || jsonEqual(x.kifli_product, y.kifli_product))
+      );
+    })
+  );
+}

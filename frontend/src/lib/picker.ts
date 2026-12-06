@@ -159,7 +159,8 @@ export function withoutUnknownCooks(slots: Map<string, PlanSlot>, team: SettingI
 }
 
 // Feature 10 (M2): docs/milestones/02-dishes-and-ingredients/10-ingredient-override-for-one-occasion.md
-export function withIngredients(slot: PlanSlot | undefined, dish: number, ingredients: Ingredient[]): PlanSlotIn {
+// Feature 11 (M2): `null` clears the override (docs/milestones/02-dishes-and-ingredients/11-override-indicator-and-reset.md).
+export function withIngredients(slot: PlanSlot | undefined, dish: number, ingredients: Ingredient[] | null): PlanSlotIn {
   const entries = (slot?.entries ?? []).map((e) => (!e.leftover && e.dish === dish ? { ...e, ingredients } : { ...e }));
   return { not_cooking: false, entries };
 }
