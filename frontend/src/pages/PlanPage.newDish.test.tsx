@@ -141,6 +141,7 @@ function renderApp(path = "/") {
       <Routes>
         <Route path="/" element={<PlanPage today={TODAY} />} />
         <Route path="/etelek" element={<DishesPage />} />
+        <Route path="/etelek/uj" element={<DishEditPage />} />
         <Route path="/etelek/:id" element={<DishEditPage />} />
       </Routes>
     </MemoryRouter>,
@@ -164,9 +165,20 @@ async function openPicker(cardName: string, meal: string) {
 }
 const results = (dlg: HTMLElement) => within(dlg).getByRole("group", { name: "Összes étel" });
 const search = (dlg: HTMLElement) => within(dlg).getByRole("searchbox", { name: "Étel keresése" });
-const newDishButton = (dlg: HTMLElement) => within(results(dlg)).queryByRole("button", { name: /^Új étel/ });
+const newDishButton = (dlg: HTMLElement) => within(results(dlg)).queryByRole("button", { name: /^Új étel: / });
 
 describe("PlanPage picker: new dish offer", () => {
+  it("links to the full dish editor while the search is empty", async () => {
+    stubBackend();
+    renderApp();
+    await loaded();
+    const dlg = await openPicker(MA, "Ebéd");
+    const link = within(results(dlg)).getByRole("link", { name: "Új étel" });
+    expect(link).toHaveAttribute("href", "/etelek/uj");
+    await userEvent.type(search(dlg), "x");
+    expect(within(results(dlg)).queryByRole("link", { name: "Új étel" })).toBeNull();
+  });
+
   it("offers a new dish for a name no dish has, after any partial matches, and not for an existing name", async () => {
     stubBackend();
     renderApp();
@@ -200,7 +212,7 @@ describe("PlanPage picker: new dish offer", () => {
 });
 
 describe("PlanPage picker: creating a new dish", () => {
-  it("creates the dish with only a name and default servings, places it, and opens its panel with the editor link", async () => {
+  it("a typed new name opens the full editor with the name filled, and creates nothing yet", async () => {
     stubBackend();
     renderApp();
     await loaded();
@@ -208,90 +220,36 @@ describe("PlanPage picker: creating a new dish", () => {
     await userEvent.type(search(dlg), "  Halászlé ");
     await userEvent.click(within(results(dlg)).getByRole("button", { name: "Új étel: „Halászlé”" }));
 
-    await within(row(MA, "Ebéd")).findByText("Halászlé");
-    expect(posts).toEqual([NEW_BODY]);
-    expect(puts).toEqual([{ url: "/api/plan/2030-03-06/ebed", body: { not_cooking: false, entries: [place(8)] } }]);
-    expect(calls.indexOf("POST /api/recipes")).toBeLessThan(calls.indexOf("PUT /api/plan/2030-03-06/ebed"));
-    expect(chipTitles(row(MA, "Ebéd"))).toEqual(["Halászlé"]);
-    expect(within(card(MA)).getByText("1/5")).toBeInTheDocument();
-
-    const panel = await screen.findByRole("dialog", { name: MA_EBED });
-    expect(within(panel).getByRole("heading", { name: "Halászlé" })).toBeInTheDocument();
-    expect(within(panel).getByRole("link", { name: "Étel szerkesztése" })).toHaveAttribute("href", "/etelek/8");
-    expect(within(panel).getByRole("button", { name: "Eltávolítás innen" })).toBeInTheDocument();
-  });
-
-  it("Enter creates it when nothing matches; after a reload it is still placed and the search finds it", async () => {
-    stubBackend();
-    const first = renderApp();
-    await loaded();
-    let dlg = await openPicker(MA, "Ebéd");
-    await userEvent.type(search(dlg), "Halászlé{Enter}");
-    await within(row(MA, "Ebéd")).findByText("Halászlé");
-    expect(posts).toEqual([NEW_BODY]);
-    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Bezárás" }));
-
-    first.unmount();
-    renderApp();
-    await loaded();
-    await within(row(MA, "Ebéd")).findByText("Halászlé");
-    dlg = await openPicker(HOLNAP, "Ebéd");
-    await userEvent.type(search(dlg), "halaszle");
-    expect(results(dlg).querySelector('[data-result="8"]')).not.toBeNull();
-    expect(newDishButton(dlg)).toBeNull();
-    expect(posts).toHaveLength(1);
-  });
-
-  it("the new dish is in the dish list and opens in the editor", async () => {
-    stubBackend();
-    const first = renderApp();
-    await loaded();
-    const dlg = await openPicker(MA, "Ebéd");
-    await userEvent.type(search(dlg), "Halászlé");
-    await userEvent.click(within(results(dlg)).getByRole("button", { name: "Új étel: „Halászlé”" }));
-    const panel = await screen.findByRole("dialog", { name: MA_EBED });
-    await userEvent.click(within(panel).getByRole("link", { name: "Étel szerkesztése" }));
-
-    expect(await screen.findByDisplayValue("Halászlé")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Új étel" })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Név" })).toHaveValue("Halászlé");
-    expect(screen.getByRole("spinbutton", { name: "Adag" })).toHaveValue(4);
-    expect(calls).toContain("GET /api/recipes/8");
-
-    first.unmount();
-    renderApp("/etelek");
-    expect(await screen.findByText("Halászlé")).toBeInTheDocument();
+    expect(posts).toHaveLength(0);
+    expect(puts).toHaveLength(0);
+    expect(screen.getByRole("link", { name: "Vissza a tervhez" })).toBeInTheDocument();
   });
 
-  it("a failed create leaves the slot alone and says so", async () => {
-    stubBackend({ createFails: true });
+  it("Enter opens the editor when nothing matches", async () => {
+    stubBackend();
+    renderApp();
+    await loaded();
+    const dlg = await openPicker(MA, "Ebéd");
+    await userEvent.type(search(dlg), "Halászlé{Enter}");
+    expect(await screen.findByRole("textbox", { name: "Név" })).toHaveValue("Halászlé");
+    expect(posts).toHaveLength(0);
+  });
+
+  it("saving from the editor places the new dish in the slot it was started from", async () => {
+    stubBackend();
     renderApp();
     await loaded();
     const dlg = await openPicker(MA, "Ebéd");
     await userEvent.type(search(dlg), "Halászlé");
     await userEvent.click(within(results(dlg)).getByRole("button", { name: "Új étel: „Halászlé”" }));
+    await userEvent.type(await screen.findByRole("textbox", { name: "Hozzávaló neve (1.)" }), "Ponty");
+    await userEvent.click(await screen.findByRole("button", { name: /^Mentés/ }));
 
-    expect(await screen.findByText("Az ételt nem sikerült létrehozni.")).toHaveAttribute("role", "alert");
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(puts).toHaveLength(0);
-    expect(chipTitles(row(MA, "Ebéd"))).toEqual([]);
-  });
-
-  it("a failed slot save after creating keeps the new dish but not the placement", async () => {
-    stubBackend({ putFails: true });
-    renderApp();
     await loaded();
-    let dlg = await openPicker(MA, "Ebéd");
-    await userEvent.type(search(dlg), "Halászlé");
-    await userEvent.click(within(results(dlg)).getByRole("button", { name: "Új étel: „Halászlé”" }));
-
-    expect(await screen.findByText("A változást nem sikerült menteni.")).toHaveAttribute("role", "alert");
+    await within(row(MA, "Ebéd")).findByText("Halászlé");
     expect(posts).toHaveLength(1);
-    expect(puts).toHaveLength(1);
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(chipTitles(row(MA, "Ebéd"))).toEqual([]);
-
-    dlg = await openPicker(MA, "Ebéd");
-    await userEvent.type(search(dlg), "halá");
-    expect(results(dlg).querySelector('[data-result="8"]')).not.toBeNull();
+    expect(puts).toEqual([{ url: "/api/plan/2030-03-06/ebed", body: { not_cooking: false, entries: [place(8)] } }]);
   });
 });

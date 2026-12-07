@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import { DishPanel, LeftoverPanel } from "../components/plan/DishPanel";
 import { DishPicker } from "../components/plan/DishPicker";
@@ -13,12 +13,11 @@ import { removedAny } from "../lib/listDraft";
 import { planPath, rangeFromSearch } from "../lib/planLink";
 import { isPlanned, planProgress } from "../lib/progress";
 import type { PlanProgress } from "../lib/progress";
-import { leftoversLabel, newDishBody, notCookingLabel, notCookingSlot, placementNote, withCook, withIngredients, withLeftover, withPlacement, withServings, withoutLeftover, withoutPlacement, withoutUnknownCooks } from "../lib/picker";
+import { leftoversLabel, notCookingLabel, notCookingSlot, placementNote, withCook, withIngredients, withLeftover, withPlacement, withServings, withoutLeftover, withoutPlacement, withoutUnknownCooks } from "../lib/picker";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const LOAD_ERROR = "A tervet nem sikerült betölteni.";
 const SAVE_ERROR = "A változást nem sikerült menteni.";
-const CREATE_ERROR = "Az ételt nem sikerült létrehozni.";
 
 type SlotSheet =
   | { kind: "picker"; date: string; meal: SettingItem }
@@ -243,6 +242,7 @@ function DayCard({
 
 export function PlanPage({ today: todayProp }: { today?: string } = {}) {
   const today = useMemo(() => todayProp ?? todayIso(), [todayProp]);
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const range = useMemo(() => rangeFromSearch(params) ?? defaultRange(today), [params, today]);
   const setRange = (r: DateRange) => setParams({ tol: r.start, ig: r.end }, { replace: true });
@@ -382,25 +382,9 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
     setSheet(null);
     void save(sh.date, sh.meal.id, notCookingSlot(on));
   };
-  const create = async (sh: SlotSheet, title: string) => {
-    const key = slotKey(sh.date, sh.meal.id);
+  const create = (sh: SlotSheet, title: string) => {
     setSheet(null);
-    mark(key, true);
-    try {
-      let created: Recipe;
-      try {
-        created = await api.createRecipe(newDishBody(title));
-      } catch {
-        setSaveError(CREATE_ERROR);
-        return;
-      }
-      setDishes((prev) => new Map(prev ?? []).set(created.id, toSummary(created)));
-      if (await put(sh.date, sh.meal.id, withPlacement(slotsRef.current.get(key), created.id))) {
-        setSheet((cur) => cur ?? { kind: "panel", date: sh.date, meal: sh.meal, dish: created.id });
-      }
-    } finally {
-      mark(key, false);
-    }
+    navigate("/etelek/uj", { state: { from: planPath(range), title, place: { date: sh.date, meal: sh.meal.id } } });
   };
 
   // The page owns the settings PUTs, so a save that ends after its sheet was closed still updates the page.
@@ -436,7 +420,7 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-        <h1 className="text-2xl font-bold text-gray-900">Étkezésterv</h1>
+        <h1 className="text-2xl font-bold text-gray-900">Ételek</h1>
         <div className="flex flex-wrap items-center gap-2">
           <RangeBar range={range} today={today} onChange={setRange} />
           {meals !== null && (
@@ -514,7 +498,8 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
               dishes={dishList}
               cachedSlots={slots}
               onChoose={(dish) => choose(sheet, dish)}
-              onCreate={(title) => void create(sheet, title)}
+              onCreate={(title) => create(sheet, title)}
+              returnTo={planPath(range)}
               notCookingLabel={notCookingLabel(team.length)}
               onNotCooking={(on) => setNotCooking(sheet, on)}
               mealOrder={meals.map((m) => m.id)}

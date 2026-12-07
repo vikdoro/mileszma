@@ -6,7 +6,7 @@ import type { RecipeIn, SettingItem, Side } from "../api/types";
 import { type IngredientDraft, emptyDraft, fromDraft, ingredientsError, toDraft } from "../lib/ingredientDraft";
 import { dishInUseDates, dishInUseText } from "../lib/dishDelete";
 import { backTarget } from "../lib/planLink";
-import { DEFAULT_SERVINGS } from "../lib/picker";
+import { DEFAULT_SERVINGS, withPlacement } from "../lib/picker";
 
 const PILL =
   "flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 has-[:checked]:border-green-600 has-[:checked]:bg-green-50";
@@ -74,9 +74,13 @@ export function DishEditPage() {
   const { id } = useParams();
   const recipeId = id ? Number(id) : null;
   const navigate = useNavigate();
-  const back = backTarget(useLocation().state);
+  const location = useLocation();
+  const back = backTarget(location.state);
 
-  const [title, setTitle] = useState("");
+  const [title, setTitle] = useState(() => {
+    const t = recipeId === null && typeof location.state === "object" && location.state !== null ? (location.state as { title?: unknown }).title : undefined;
+    return typeof t === "string" ? t : "";
+  });
   const [servings, setServings] = useState(String(DEFAULT_SERVINGS));
   const [steps, setSteps] = useState("");
   const [notes, setNotes] = useState("");
@@ -137,6 +141,18 @@ export function DishEditPage() {
     return ingredientsError(ingredients);
   }
 
+  // Started from the planner popup: put the new dish into that slot. The dish is already saved, so a failure here is not reported as a failed save.
+  async function placeInSlot(dish: number) {
+    const place = (location.state as { place?: { date?: unknown; meal?: unknown } } | null)?.place;
+    if (!place || typeof place.date !== "string" || typeof place.meal !== "string") return;
+    try {
+      const slots = await api.getPlan(place.date, place.date);
+      await api.putSlot(place.date, place.meal, withPlacement(slots.find((s) => s.meal === place.meal), dish));
+    } catch {
+      /* the dish exists; it can be placed from the popup */
+    }
+  }
+
   async function save(e: FormEvent) {
     e.preventDefault();
     if (deleting) return;
@@ -158,8 +174,10 @@ export function DishEditPage() {
     setSaving(true);
     setError(null);
     try {
-      if (recipeId === null) await api.createRecipe(body);
-      else await api.updateRecipe(recipeId, body);
+      if (recipeId === null) {
+        const created = await api.createRecipe(body);
+        await placeInSlot(created.id);
+      } else await api.updateRecipe(recipeId, body);
       navigate(back.to);
     } catch (err) {
       setError(errorMessage(err));

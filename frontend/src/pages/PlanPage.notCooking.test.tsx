@@ -126,8 +126,8 @@ async function openPicker(cardName: string, meal: string) {
   return screen.getByRole("dialog");
 }
 
-const MARK_ONE = "Nem főzök ekkor (házon kívül, maradék…)";
-const MARK_TWO = "Nem főzünk ekkor (házon kívül, maradék…)";
+const MARK_ONE = "Nem kell főzni (házon kívül, maradék…)";
+const MARK_TWO = "Nem kell főzni (házon kívül, maradék…)";
 const UNMARK = "Mégis tervezek ide";
 
 describe("PlanPage: marking a slot not cooking", () => {
@@ -142,7 +142,7 @@ describe("PlanPage: marking a slot not cooking", () => {
     await userEvent.click(mark);
 
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(await within(row(MA, "Vacsora")).findByText("Nem főzök")).toBeInTheDocument();
+    expect(await within(row(MA, "Vacsora")).findByText("Nem kell főzni")).toBeInTheDocument();
     expect(chipTitles(row(MA, "Vacsora"))).toEqual([]);
     expect(within(card(MA)).getByText("1/5")).toBeInTheDocument();
     expect(puts).toEqual([{ url: "/api/plan/2030-03-06/vacsora", body: { not_cooking: true, entries: [] } }]);
@@ -152,7 +152,7 @@ describe("PlanPage: marking a slot not cooking", () => {
     first.unmount();
     renderPlan();
     await loaded();
-    expect(await within(row(MA, "Vacsora")).findByText("Nem főzök")).toBeInTheDocument();
+    expect(await within(row(MA, "Vacsora")).findByText("Nem kell főzni")).toBeInTheDocument();
     expect(puts).toHaveLength(1);
   });
 
@@ -161,10 +161,8 @@ describe("PlanPage: marking a slot not cooking", () => {
     renderPlan();
     await loaded();
     const dlg = await openPicker(HOLNAP, "Ebéd");
-    expect(within(dlg).queryByRole("button", { name: MARK_ONE })).toBeNull();
     await userEvent.click(within(dlg).getByRole("button", { name: MARK_TWO }));
-    expect(await within(row(HOLNAP, "Ebéd")).findByText("Nem főzünk")).toBeInTheDocument();
-    expect(screen.queryByText("Nem főzök")).toBeNull();
+    expect(await within(row(HOLNAP, "Ebéd")).findByText("Nem kell főzni")).toBeInTheDocument();
     expect(puts).toEqual([{ url: "/api/plan/2030-03-07/ebed", body: { not_cooking: true, entries: [] } }]);
   });
 
@@ -175,7 +173,7 @@ describe("PlanPage: marking a slot not cooking", () => {
     expect(chipTitles(row(MA, "Ebéd"))).toEqual(["Gulyásleves", "Rakott krumpli"]);
     const dlg = await openPicker(MA, "Ebéd");
     await userEvent.click(within(dlg).getByRole("button", { name: MARK_ONE }));
-    expect(await within(row(MA, "Ebéd")).findByText("Nem főzök")).toBeInTheDocument();
+    expect(await within(row(MA, "Ebéd")).findByText("Nem kell főzni")).toBeInTheDocument();
     expect(chipTitles(row(MA, "Ebéd"))).toEqual([]);
     expect(row(MA, "Ebéd").querySelector('[data-kind="leftover"]')).toBeNull();
     expect(within(card(MA)).getByText("1/5")).toBeInTheDocument();
@@ -191,7 +189,7 @@ describe("PlanPage: marking a slot not cooking", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     await vi.waitFor(() => expect(addButton(MA, "Reggeli")).toBeDisabled());
     release();
-    expect(await within(row(MA, "Reggeli")).findByText("Nem főzök")).toBeInTheDocument();
+    expect(await within(row(MA, "Reggeli")).findByText("Nem kell főzni")).toBeInTheDocument();
     await vi.waitFor(() => expect(addButton(MA, "Reggeli")).toBeEnabled());
   });
 
@@ -203,7 +201,7 @@ describe("PlanPage: marking a slot not cooking", () => {
     await userEvent.click(within(dlg).getByRole("button", { name: MARK_ONE }));
     expect(await screen.findByRole("alert")).toHaveTextContent("A változást nem sikerült menteni.");
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(within(row(MA, "Vacsora")).queryByText("Nem főzök")).toBeNull();
+    expect(within(row(MA, "Vacsora")).queryByText("Nem kell főzni")).toBeNull();
     expect(within(card(MA)).getByText("0/5")).toBeInTheDocument();
     expect(puts).toHaveLength(1);
   });
@@ -214,11 +212,10 @@ describe("PlanPage: unmarking a not-cooking slot", () => {
     stubBackend({ slots: [slot(TODAY, "vacsora", [], true)] });
     const first = renderPlan();
     await loaded();
-    expect(within(row(MA, "Vacsora")).getByText("Nem főzök")).toBeInTheDocument();
+    expect(within(row(MA, "Vacsora")).getByText("Nem kell főzni")).toBeInTheDocument();
     expect(within(card(MA)).getByText("1/5")).toBeInTheDocument();
 
     const dlg = await openPicker(MA, "Vacsora");
-    expect(within(dlg).queryByRole("button", { name: MARK_ONE })).toBeNull();
     // The rest of the picker is there as usual.
     expect(within(dlg).getByRole("searchbox", { name: "Étel keresése" })).toBeInTheDocument();
     expect(within(dlg).getByRole("group", { name: "Összes étel" })).toBeInTheDocument();
@@ -228,14 +225,14 @@ describe("PlanPage: unmarking a not-cooking slot", () => {
 
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(await within(card(MA)).findByText("0/5")).toBeInTheDocument();
-    expect(within(row(MA, "Vacsora")).queryByText("Nem főzök")).toBeNull();
+    expect(within(row(MA, "Vacsora")).queryByText("Nem kell főzni")).toBeNull();
     expect(puts).toEqual([{ url: "/api/plan/2030-03-06/vacsora", body: { not_cooking: false, entries: [] } }]);
 
     first.unmount();
     renderPlan();
     await loaded();
     expect(within(card(MA)).getByText("0/5")).toBeInTheDocument();
-    expect(within(row(MA, "Vacsora")).queryByText("Nem főzök")).toBeNull();
+    expect(within(row(MA, "Vacsora")).queryByText("Nem kell főzni")).toBeNull();
   });
 
   it("choosing a dish in a not-cooking slot replaces the mark with the dish", async () => {
@@ -246,7 +243,7 @@ describe("PlanPage: unmarking a not-cooking slot", () => {
     const lecso = within(dlg).getByRole("group", { name: "Összes étel" }).querySelector('[data-result="2"]') as HTMLButtonElement;
     await userEvent.click(lecso);
     await vi.waitFor(() => expect(chipTitles(row(MA, "Vacsora"))).toEqual(["Lecsó"]));
-    expect(within(row(MA, "Vacsora")).queryByText("Nem főzünk")).toBeNull();
+    expect(within(row(MA, "Vacsora")).queryByText("Nem kell főzni")).toBeNull();
     expect(within(card(MA)).getByText("1/5")).toBeInTheDocument();
     expect(puts).toEqual([{ url: "/api/plan/2030-03-06/vacsora", body: { not_cooking: false, entries: [place(2)] } }]);
   });

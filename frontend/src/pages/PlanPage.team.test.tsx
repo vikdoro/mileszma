@@ -164,7 +164,7 @@ const cookNames = (dlg: HTMLElement) =>
 const DESCRIPTION = "Kik főznek nálatok. Az első te vagy: ha mást nem választasz, minden ételt te főzöl. Fiók nem kell, elég egy név.";
 const FIRST_NOTE = "Ez te vagy: alapból te főzöl.";
 const IN_USE = "Nem mentettem: aki a tervben főz, azt nem lehet törölni.";
-const MARK_TWO = "Nem főzünk ekkor (házon kívül, maradék…)";
+const MARK_TWO = "Nem kell főzni (házon kívül, maradék…)";
 
 describe("PlanPage: team setting sheet", () => {
   it("opens from the header button with the team, marks the first person, and Mégse or Escape closes it without saving", async () => {
@@ -199,7 +199,7 @@ describe("PlanPage: team setting sheet", () => {
     stubBackend({ slots: [placed(TODAY, "ebed"), notCooking(TODAY, "vacsora")] });
     const first = renderPlan();
     await loaded();
-    expect(within(row(MA, "Vacsora")).getByText("Nem főzök")).toBeInTheDocument();
+    expect(within(row(MA, "Vacsora")).getByText("Nem kell főzni")).toBeInTheDocument();
 
     const dlg = await openTeam(1);
     await userEvent.click(within(dlg).getByRole("button", { name: "+ Új ember" }));
@@ -217,7 +217,7 @@ describe("PlanPage: team setting sheet", () => {
     ]);
     await closed();
     expect(screen.getByRole("button", { name: "Csapat (2)" })).toBeInTheDocument();
-    expect(within(row(MA, "Vacsora")).getByText("Nem főzünk")).toBeInTheDocument();
+    expect(within(row(MA, "Vacsora")).getByText("Nem kell főzni")).toBeInTheDocument();
 
     const panel = await openPanel(MA, "Ebéd", "Gulyásleves");
     expect(cookNames(panel)).toEqual(["Én", "Anna"]);
@@ -230,7 +230,7 @@ describe("PlanPage: team setting sheet", () => {
     renderPlan();
     await loaded();
     expect(screen.getByRole("button", { name: "Csapat (2)" })).toBeInTheDocument();
-    expect(within(row(MA, "Vacsora")).getByText("Nem főzünk")).toBeInTheDocument();
+    expect(within(row(MA, "Vacsora")).getByText("Nem kell főzni")).toBeInTheDocument();
   });
 
   it("renames and reorders: the new first person becomes the main user, and a reload keeps the order", async () => {
@@ -271,7 +271,7 @@ describe("PlanPage: team setting sheet", () => {
     stubBackend({ team: [ME, ANNA], slots: [placed("2030-03-01", "ebed", "p_anna"), placed(TODAY, "ebed"), notCooking(TODAY, "vacsora")] });
     renderPlan();
     await loaded();
-    expect(within(row(MA, "Vacsora")).getByText("Nem főzünk")).toBeInTheDocument();
+    expect(within(row(MA, "Vacsora")).getByText("Nem kell főzni")).toBeInTheDocument();
 
     const dlg = await openTeam(2);
     await userEvent.click(within(dlg).getByRole("button", { name: "Törlés: Anna" }));
@@ -282,7 +282,7 @@ describe("PlanPage: team setting sheet", () => {
     expect(teamPuts).toEqual([[{ id: "me", name: "Én" }]]);
     await closed();
     expect(screen.getByRole("button", { name: "Csapat (1)" })).toBeInTheDocument();
-    expect(within(row(MA, "Vacsora")).getByText("Nem főzök")).toBeInTheDocument();
+    expect(within(row(MA, "Vacsora")).getByText("Nem kell főzni")).toBeInTheDocument();
     const panel = await openPanel(MA, "Ebéd", "Gulyásleves");
     expect(within(panel).queryByRole("group", { name: "Ki főzi?" })).toBeNull();
   });

@@ -300,7 +300,7 @@ describe("PlanPage picker: search", () => {
     await loaded();
     const dlg = await openPicker(MA, "Ebéd");
     expect(within(dlg).getByText("Nincs ilyen mentett étel.")).toBeInTheDocument();
-    expect(within(dlg).queryByRole("button", { name: /^Új étel/ })).toBeNull();
+    expect(within(dlg).queryByRole("button", { name: /^Új étel: / })).toBeNull();
     await userEvent.type(within(dlg).getByRole("searchbox", { name: "Étel keresése" }), "{Enter}");
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(puts).toHaveLength(0);

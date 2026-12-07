@@ -62,7 +62,7 @@ function nav() {
 describe("app shell", () => {
   it("shows the plan placeholder at / with the navigation, plan link current", () => {
     renderAt("/");
-    expect(screen.getByRole("heading", { level: 1, name: "Étkezésterv" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Ételek" })).toBeInTheDocument();
     const terv = within(nav()).getByRole("link", { name: "Terv" });
     const etelek = within(nav()).getByRole("link", { name: "Ételek" });
     expect(terv).toHaveAttribute("href", "/");
@@ -89,7 +89,7 @@ describe("app shell", () => {
   it("goes back to the plan from the navigation", async () => {
     renderAt("/etelek");
     await userEvent.click(within(nav()).getByRole("link", { name: "Terv" }));
-    expect(screen.getByRole("heading", { level: 1, name: "Étkezésterv" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Ételek" })).toBeInTheDocument();
   });
 
   it("opens the new dish editor at /etelek/uj with Ételek current", () => {
@@ -145,7 +145,7 @@ describe("app shell", () => {
 
   it.each(["/recipes", "/recipes/new", "/shopping", "/nincs-ilyen"])("redirects the unknown path %s to the plan", (path) => {
     renderAt(path);
-    expect(screen.getByRole("heading", { level: 1, name: "Étkezésterv" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Ételek" })).toBeInTheDocument();
   });
 
   it.each(["/", "/etelek", "/etelek/uj", "/etelek/5", "/bevasarlas"])("shows no 'recept' text at %s", async (path) => {

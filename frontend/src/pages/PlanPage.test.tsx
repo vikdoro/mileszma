@@ -113,7 +113,7 @@ describe("PlanPage: days and range", () => {
   it("shows five days from today, today highlighted, 5 nap pressed, in an auto-fill grid", async () => {
     stubBackend();
     renderPlan();
-    expect(screen.getByRole("heading", { level: 1, name: "Étkezésterv" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Ételek" })).toBeInTheDocument();
     await loaded();
     expect(cardNames()).toEqual(FIRST_FIVE);
     expect(cards()[0]).toHaveAttribute("aria-current", "date");
@@ -286,16 +286,14 @@ describe("PlanPage: saved slots", () => {
     stubBackend({ team: ONE, slots });
     const first = renderPlan();
     await loaded();
-    expect(await within(row("Ma · szerda, márc. 6.", "Vacsora")).findByText("Nem főzök")).toBeInTheDocument();
-    expect(screen.queryByText("Nem főzünk")).toBeNull();
+    expect(await within(row("Ma · szerda, márc. 6.", "Vacsora")).findByText("Nem kell főzni")).toBeInTheDocument();
     first.unmount();
     vi.unstubAllGlobals();
 
     stubBackend({ team: TWO, slots });
     renderPlan();
     await loaded();
-    expect(await within(row("Ma · szerda, márc. 6.", "Vacsora")).findByText("Nem főzünk")).toBeInTheDocument();
-    expect(screen.queryByText("Nem főzök")).toBeNull();
+    expect(await within(row("Ma · szerda, márc. 6.", "Vacsora")).findByText("Nem kell főzni")).toBeInTheDocument();
   });
 
   it("counts planned rows per day", async () => {
@@ -325,7 +323,7 @@ describe("PlanPage: saved slots", () => {
     stubBackend({ planFails: true });
     renderPlan();
     expect(await screen.findByRole("alert")).toHaveTextContent("A tervet nem sikerült betölteni.");
-    expect(screen.getByRole("heading", { level: 1, name: "Étkezésterv" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Ételek" })).toBeInTheDocument();
     expect(startInput()).toBeInTheDocument();
   });
 });

@@ -55,7 +55,7 @@ export function newDishBody(title: string): RecipeIn {
 
 // Feature 11: docs/milestones/01-meal-planner/11-not-cooking.md
 export function notCookingLabel(teamSize: number): string {
-  return teamSize >= 2 ? "Nem főzünk" : "Nem főzök";
+  return "Nem kell főzni";
 }
 
 export function notCookingSlot(on: boolean): PlanSlotIn {
@@ -71,7 +71,7 @@ export interface RecentDish {
 }
 
 export function leftoversLabel(teamSize: number): string {
-  return teamSize >= 2 ? "Maradékot eszünk" : "Maradékot eszem";
+  return "Maradék";
 }
 
 export function withLeftover(slot: PlanSlot | undefined, dish: number | null): PlanSlotIn {

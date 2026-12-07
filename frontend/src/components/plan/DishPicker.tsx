@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../../api/client";
 import type { PlanSlot, RecipeSummary, SettingItem } from "../../api/types";
 import { addDays } from "../../lib/dates";
@@ -31,6 +32,7 @@ export function DishPicker({
   cachedSlots,
   onChoose,
   onCreate,
+  returnTo,
   notCookingLabel,
   onNotCooking,
   mealOrder,
@@ -43,6 +45,7 @@ export function DishPicker({
   cachedSlots: Map<string, PlanSlot>;
   onChoose: (dishId: number) => void;
   onCreate: (title: string) => void;
+  returnTo?: string;
   notCookingLabel: string;
   onNotCooking: (on: boolean) => void;
   mealOrder: string[];
@@ -169,6 +172,17 @@ export function DishPicker({
         {headings && <div className={headClass}>Minden más</div>}
         {rest.map(result)}
         {fit.length === 0 && rest.length === 0 && newTitle === null && <p className="px-2 py-2.5 text-sm text-gray-500">Nincs ilyen mentett étel.</p>}
+        {!searching && (
+          <Link
+            to="/etelek/uj"
+            state={returnTo ? { from: returnTo, place: { date, meal: meal.id } } : undefined}
+            data-new-dish-start
+            className={`${newDishClass} ${fit.length + rest.length > 0 ? "border-t border-gray-200" : ""}`}
+          >
+            <span aria-hidden="true">+</span>
+            <Title title="Új étel" />
+          </Link>
+        )}
         {newTitle !== null && (
           <button
             type="button"
@@ -190,7 +204,7 @@ export function DishPicker({
         </button>
       ) : (
         <button type="button" data-not-cooking onClick={() => onNotCooking(true)} className={footClass}>
-          {`${notCookingLabel} ekkor`} <span className="text-gray-400">(házon kívül, maradék…)</span>
+          {notCookingLabel} <span className="text-gray-400">(házon kívül, maradék…)</span>
         </button>
       )}
     </>

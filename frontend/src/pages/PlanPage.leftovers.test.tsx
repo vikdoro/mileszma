@@ -125,8 +125,8 @@ async function openPicker(cardName: string, meal: string) {
   return screen.getByRole("dialog");
 }
 
-const OPEN_ONE = "Maradékot eszem";
-const OPEN_TWO = "Maradékot eszünk";
+const OPEN_ONE = "Maradék";
+const OPEN_TWO = "Maradék";
 const NONE = "Maradék, étel nélkül";
 
 function leftoverChips(r: HTMLElement) {
@@ -163,7 +163,7 @@ describe("PlanPage leftovers: opening", () => {
     const open = within(dlg).getByRole("button", { name: OPEN_ONE });
     expect(open).toHaveAttribute("data-leftovers");
     // Both foot actions are there.
-    expect(within(dlg).getByRole("button", { name: "Nem főzök ekkor (házon kívül, maradék…)" })).toBeInTheDocument();
+    expect(within(dlg).getByRole("button", { name: "Nem kell főzni (házon kívül, maradék…)" })).toBeInTheDocument();
     await userEvent.click(open);
 
     expect(screen.getByRole("dialog")).toBe(dlg);
@@ -174,7 +174,7 @@ describe("PlanPage leftovers: opening", () => {
     expect(within(dlg).queryByRole("group", { name: "Összes étel" })).toBeNull();
     expect(within(dlg).queryByRole("searchbox", { name: "Étel keresése" })).toBeNull();
     expect(within(dlg).queryByRole("button", { name: OPEN_ONE })).toBeNull();
-    expect(within(dlg).queryByRole("button", { name: /^Nem főzök ekkor/ })).toBeNull();
+    expect(within(dlg).queryByRole("button", { name: /^Nem kell főzni/ })).toBeNull();
 
     await userEvent.click(within(dlg).getByRole("button", { name: "Vissza" }));
     expect(within(dlg).getByRole("searchbox", { name: "Étel keresése" })).toBeInTheDocument();
@@ -188,7 +188,6 @@ describe("PlanPage leftovers: opening", () => {
     renderPlan();
     await loaded();
     const dlg = await openPicker(MA, "Ebéd");
-    expect(within(dlg).queryByRole("button", { name: OPEN_ONE })).toBeNull();
     await userEvent.click(within(dlg).getByRole("button", { name: OPEN_TWO }));
     expect(within(dlg).getByRole("button", { name: NONE })).toBeInTheDocument();
   });
@@ -327,7 +326,7 @@ describe("PlanPage leftovers: adding", () => {
     await userEvent.click(within(dlg).getByRole("button", { name: NONE }));
     expect(puts).toEqual([{ url: "/api/plan/2030-03-06/vacsora", body: { not_cooking: false, entries: [leftover(null)] } }]);
     await vi.waitFor(() => expect(leftoverChips(row(MA, "Vacsora"))).toEqual(["Maradék"]));
-    expect(within(row(MA, "Vacsora")).queryByText("Nem főzök")).toBeNull();
+    expect(within(row(MA, "Vacsora")).queryByText("Nem kell főzni")).toBeNull();
   });
 
   it("shows the save error and adds nothing when the PUT fails", async () => {

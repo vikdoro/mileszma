@@ -109,7 +109,7 @@ async function openPicker(cardName: string, meal: string) {
   return screen.getByRole("dialog");
 }
 
-const MARK_ONE = "Nem főzök ekkor (házon kívül, maradék…)";
+const MARK_ONE = "Nem kell főzni (házon kívül, maradék…)";
 
 // Default range 2030-03-06..10 (5 days × 5 meals = 25 slots). Three planned slots in it,
 // using dishes 1 and 2 (the leftovers entry of dish 6 makes its slot planned but is not a dish);

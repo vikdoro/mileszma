@@ -147,9 +147,9 @@ describe("newDishBody", () => {
 
 describe("notCookingLabel", () => {
   it("is singular for a team of one and plural for two or more", () => {
-    expect(notCookingLabel(1)).toBe("Nem főzök");
-    expect(notCookingLabel(2)).toBe("Nem főzünk");
-    expect(notCookingLabel(5)).toBe("Nem főzünk");
+    expect(notCookingLabel(1)).toBe("Nem kell főzni");
+    expect(notCookingLabel(2)).toBe("Nem kell főzni");
+    expect(notCookingLabel(5)).toBe("Nem kell főzni");
   });
 });
 
@@ -163,9 +163,9 @@ describe("notCookingSlot", () => {
 
 describe("leftoversLabel", () => {
   it("is singular for a team of one and plural for two or more", () => {
-    expect(leftoversLabel(1)).toBe("Maradékot eszem");
-    expect(leftoversLabel(2)).toBe("Maradékot eszünk");
-    expect(leftoversLabel(5)).toBe("Maradékot eszünk");
+    expect(leftoversLabel(1)).toBe("Maradék");
+    expect(leftoversLabel(2)).toBe("Maradék");
+    expect(leftoversLabel(5)).toBe("Maradék");
   });
 });
 
