@@ -110,7 +110,7 @@ Depends on: 6.
 
 ## 9. Add to cart and checkout link
 
-Status: todo
+Status: done
 
 Add a button that fills the cart through the new endpoint, shows what was added and the checkout link, and handles Kifli not connected and failures.
 

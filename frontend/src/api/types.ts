@@ -155,3 +155,18 @@ export interface RangeShoppingPlan extends ShoppingPlan {
   dishes_without_ingredients: DishWithoutIngredients[];
   skipped_ordered: SkippedPlacement[];
 }
+
+// POST /api/shopping/range/cart (docs/milestones/03-kifli-order/05-filling-the-cart-from-the-plan.md).
+export interface RangeCartRequest {
+  start: string; // YYYY-MM-DD, inclusive
+  end: string;
+  pack_overrides: Record<number, number>;
+  include_ordered: boolean;
+}
+
+export interface RangeCartResult {
+  plan: RangeShoppingPlan; // built with the overrides; names for the added list come from here
+  added: { product_id: number; packs: number }[];
+  checkout_url: string | null;
+  marked_ordered: SkippedPlacement[];
+}

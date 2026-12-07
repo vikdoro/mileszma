@@ -10,6 +10,8 @@ export interface ShoppingPlanViewProps {
   plan: ShoppingPlan;
   packOverrides?: PackOverrides;
   onPacksChange?: (productId: number, packs: number) => void;
+  /** false hides the Összesen row (the shopping page shows the total in its cart bar). */
+  showTotal?: boolean;
 }
 
 const WARNINGS: Record<ShoppingWarning, string> = {
@@ -132,7 +134,7 @@ function LineCard({ line, suggested, onPacksChange }: { line: ShoppingLine; sugg
 
 const NO_OVERRIDES: PackOverrides = {};
 
-export function ShoppingPlanView({ plan, packOverrides = NO_OVERRIDES, onPacksChange }: ShoppingPlanViewProps): React.ReactNode {
+export function ShoppingPlanView({ plan, packOverrides = NO_OVERRIDES, onPacksChange, showTotal = true }: ShoppingPlanViewProps): React.ReactNode {
   const shown = applyPacks(plan, packOverrides);
   const suggested = new Map(plan.lines.map((l) => [l.product_id, l.packs]));
   return (
@@ -169,10 +171,12 @@ export function ShoppingPlanView({ plan, packOverrides = NO_OVERRIDES, onPacksCh
         </section>
       )}
 
-      <div className="flex justify-between border-t border-gray-300 pt-4 text-lg font-semibold">
-        <span>Összesen</span>
-        <span>{formatHuf(shown.total_cost)}</span>
-      </div>
+      {showTotal && (
+        <div className="flex justify-between border-t border-gray-300 pt-4 text-lg font-semibold">
+          <span>Összesen</span>
+          <span>{formatHuf(shown.total_cost)}</span>
+        </div>
+      )}
     </div>
   );
 }

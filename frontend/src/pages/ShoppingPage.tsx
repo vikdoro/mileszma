@@ -1,15 +1,18 @@
 // Spec: docs/milestones/03-kifli-order/06-shopping-page-for-a-range.md, 07-review-screen.md,
-// docs/milestones/03-kifli-order/08-dishes-without-ingredients-on-the-review.md
-import { useEffect, useMemo, useState } from "react";
+// docs/milestones/03-kifli-order/08-dishes-without-ingredients-on-the-review.md,
+// docs/milestones/03-kifli-order/09-add-to-cart-and-checkout-link.md
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { api } from "../api/client";
-import type { RangeShoppingPlan } from "../api/types";
+import { ApiError, api, isKifliNotConnected } from "../api/client";
+import type { RangeCartResult, RangeShoppingPlan } from "../api/types";
+import { CartBar } from "../components/CartBar";
+import { CartDone } from "../components/CartDone";
 import { DishesWithoutIngredients } from "../components/DishesWithoutIngredients";
 import { ShoppingPlanView } from "../components/ShoppingPlanView";
 import { todayIso, withEnd } from "../lib/dates";
 import type { DateRange } from "../lib/dates";
 import { planPath, rangeFromSearch } from "../lib/planLink";
-import { withPackOverride } from "../lib/review";
+import { applyPacks, withPackOverride } from "../lib/review";
 import type { PackOverrides } from "../lib/review";
 import { defaultShoppingRange, shoppingPath, withFirstDay } from "../lib/shoppingLink";
 
@@ -19,6 +22,10 @@ const LOAD_ERROR = "A bevásárlást nem sikerült betölteni.";
 
 // The latest answer, tagged with the request it belongs to; anything else counts as loading.
 type Loaded = { key: string; plan: RangeShoppingPlan } | { key: string; plan: null };
+
+// The cart request's state, tagged with the plan's request key like the pack overrides.
+type Cart = { kind: "idle" | "busy" | "notConnected" | "nothing" | "failed" } | { kind: "done"; result: RangeCartResult };
+const IDLE: Cart = { kind: "idle" };
 
 const inputClass = "min-h-10 w-full rounded-md border border-gray-300 bg-white px-2 text-sm text-gray-900";
 const smallButton = "min-h-10 rounded-full border border-gray-300 bg-white px-3.5 text-sm font-medium text-green-700 hover:bg-gray-50";
@@ -55,9 +62,39 @@ export function ShoppingPage({ today: todayProp }: { today?: string } = {}) {
   if (packState.key !== packKey) setPackState({ key: packKey, overrides: {} });
   const packOverrides = packState.key === packKey ? packState.overrides : NO_OVERRIDES;
 
+  // The cart answer belongs to the plan it was sent for: another range, include choice or reload clears it.
+  const [cartState, setCartState] = useState<{ key: string; cart: Cart }>({ key: requestKey, cart: IDLE });
+  if (cartState.key !== requestKey) setCartState({ key: requestKey, cart: IDLE });
+  const cart = cartState.key === requestKey ? cartState.cart : IDLE;
+  const inFlight = useRef(false);
+  const busy = cart.kind === "busy";
+  const done = cart.kind === "done";
+
   const answer = loaded?.key === requestKey ? loaded : null;
   const plan = answer?.plan ?? null;
   const skipped = plan?.skipped_ordered.length ?? 0;
+
+  const shown = plan ? applyPacks(plan, packOverrides) : null;
+  const showBar = !!plan && !!shown && plan.lines.length > 0 && !done;
+  const allZero = !!shown && shown.lines.every((l) => l.packs === 0);
+
+  const fillCart = () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    const sentKey = requestKey;
+    const settle = (next: Cart) => setCartState((s) => (s.key === sentKey ? { key: sentKey, cart: next } : s));
+    settle({ kind: "busy" });
+    api.rangeCart({ start, end, pack_overrides: packOverrides, include_ordered: includeOrdered }).then(
+      (result) => settle({ kind: "done", result }),
+      (err: unknown) => {
+        if (isKifliNotConnected(err)) settle({ kind: "notConnected" });
+        else if (err instanceof ApiError && err.status === 400 && err.detail === "nothing_to_order") settle({ kind: "nothing" });
+        else settle({ kind: "failed" });
+      },
+    ).finally(() => {
+      inFlight.current = false;
+    });
+  };
 
   return (
     <div className="mx-auto max-w-5xl space-y-5">
@@ -75,6 +112,7 @@ export function ShoppingPage({ today: todayProp }: { today?: string } = {}) {
             type="date"
             className={`mt-1 ${inputClass}`}
             value={start}
+            disabled={busy}
             onChange={(e) => ISO_DATE.test(e.target.value) && setRange(withFirstDay(range, e.target.value))}
           />
         </label>
@@ -85,12 +123,13 @@ export function ShoppingPage({ today: todayProp }: { today?: string } = {}) {
             className={`mt-1 ${inputClass}`}
             value={end}
             min={start}
+            disabled={busy}
             onChange={(e) => ISO_DATE.test(e.target.value) && setRange(withEnd(range, e.target.value))}
           />
         </label>
       </div>
 
-      {plan && includeOrdered && (
+      {plan && !done && includeOrdered && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg bg-green-50 p-3 text-sm text-green-900">
           <span>A már megrendelt ételek is benne vannak.</span>
           <button type="button" onClick={() => setIncludedFor(null)} className={smallButton}>
@@ -98,7 +137,7 @@ export function ShoppingPage({ today: todayProp }: { today?: string } = {}) {
           </button>
         </div>
       )}
-      {plan && !includeOrdered && skipped > 0 && (
+      {plan && !done && !includeOrdered && skipped > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
           <span>{`${skipped} étel kimaradt, mert már megrendelted.`}</span>
           <button type="button" onClick={() => setIncludedFor(rangeKey)} className={smallButton}>
@@ -107,7 +146,7 @@ export function ShoppingPage({ today: todayProp }: { today?: string } = {}) {
         </div>
       )}
 
-      {plan && <DishesWithoutIngredients dishes={plan.dishes_without_ingredients} returnTo={shoppingPath(range)} />}
+      {plan && !done && <DishesWithoutIngredients dishes={plan.dishes_without_ingredients} returnTo={shoppingPath(range)} />}
 
       {!answer && <p className="text-gray-500">Betöltés…</p>}
       {answer && !plan && (
@@ -123,11 +162,12 @@ export function ShoppingPage({ today: todayProp }: { today?: string } = {}) {
       {plan && plan.lines.length === 0 && plan.home_items.length === 0 && (
         <p className="text-gray-500">Ezekre a napokra nincs mit venni.</p>
       )}
-      {plan && (plan.lines.length > 0 || plan.home_items.length > 0) && (
+      {plan && !done && (plan.lines.length > 0 || plan.home_items.length > 0) && (
         <div className="rounded-lg border border-gray-200 bg-white p-4">
           <ShoppingPlanView
             plan={plan}
             packOverrides={packOverrides}
+            showTotal={!showBar}
             onPacksChange={(id, n) =>
               setPackState((s) => ({
                 key: packKey,
@@ -136,6 +176,18 @@ export function ShoppingPage({ today: todayProp }: { today?: string } = {}) {
             }
           />
         </div>
+      )}
+      {cart.kind === "done" && <CartDone result={cart.result} />}
+
+      {showBar && shown && (
+        <CartBar
+          total={shown.total_cost}
+          busy={busy}
+          allZero={allZero}
+          feedback={cart.kind === "idle" || cart.kind === "busy" ? "none" : cart.kind}
+          onAddToCart={fillCart}
+          onReload={() => setAttempt((n) => n + 1)}
+        />
       )}
     </div>
   );
