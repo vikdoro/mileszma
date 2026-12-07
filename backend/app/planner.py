@@ -99,7 +99,7 @@ def selections_from_slots(
                 continue
             selections.append(ShoppingSelection(
                 recipe_id=dish.id, servings=entry.servings or dish.servings, ingredients=entry.ingredients,
-                date=slot.date))
+                date=slot.date, meal=slot.meal))
             if not (dish.ingredients if entry.ingredients is None else entry.ingredients):
                 empty_dates.setdefault(dish.id, set()).add(slot.date)
     without = sorted(

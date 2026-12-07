@@ -58,7 +58,7 @@ Depends on: 2, 3.
 
 ## 5. Filling the cart from the plan
 
-Status: todo
+Status: done
 
 Add an endpoint that builds the plan for a range (with the pack overrides the user set), refreshes prices and stock, adds the packs to the Kifli cart, marks the included placements ordered and returns the checkout link.
 

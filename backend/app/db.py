@@ -311,6 +311,16 @@ class PlanRepo:
                 )
         return PlanSlot(date=day, meal=meal_id, not_cooking=not_cooking, entries=entries)
 
+    def mark_ordered(self, keys: list[tuple[date, str, int]]) -> None:
+        """Set ordered = 1 on the placements (date, meal_id, recipe_id); one transaction. Leftovers untouched."""
+        if not keys:
+            return
+        with connect(self.path) as conn:
+            conn.executemany(
+                "UPDATE plan_entries SET ordered = 1 WHERE date = ? AND meal_id = ? AND recipe_id = ? AND leftover = 0",
+                [(day.isoformat(), meal_id, recipe_id) for day, meal_id, recipe_id in keys],
+            )
+
 
 # A slot counts when it is marked not cooking or holds at least one entry.
 _COUNTING_SLOT = (

@@ -150,6 +150,7 @@ class ShoppingSelection(BaseModel):
     servings: int = Field(ge=1)
     ingredients: list[Ingredient] | None = None
     date: dt.date | None = None
+    meal: str | None = None  # set by selections_from_slots; hand-picked requests may omit it
 
 
 class ShoppingRequest(BaseModel):
@@ -163,6 +164,13 @@ class RangeShoppingRequest(BaseModel):
     end: dt.date
     pack_overrides: dict[int, int] = Field(default_factory=dict)
     refresh: bool = False
+    include_ordered: bool = False
+
+
+class RangeCartRequest(BaseModel):
+    start: dt.date
+    end: dt.date
+    pack_overrides: dict[int, int] = Field(default_factory=dict)
     include_ordered: bool = False
 
 

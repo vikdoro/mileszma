@@ -1,3 +1,5 @@
+import asyncio
+
 from app.kifli.gateway import KifliNotConnected
 from app.models import KifliProduct, Pack
 
@@ -25,6 +27,11 @@ class FakeGateway:
         self.checkout = checkout
         self.cart_calls: list[list[tuple[int, int]]] = []
         self.searches: list[str] = []
+        # Failure and timing knobs for the range cart tests (feature 5 of milestone 3).
+        self.fail_add: Exception | None = None
+        self.fail_checkout: Exception | None = None
+        self.fail_products: Exception | None = None
+        self.add_delay = 0.0
 
     def _check(self) -> None:
         if not self.connected:
@@ -40,12 +47,20 @@ class FakeGateway:
 
     async def get_products(self, ids: list[int]) -> dict[int, KifliProduct]:
         self._check()
+        if self.fail_products:
+            raise self.fail_products
         return {i: self.catalog[i] for i in ids if i in self.catalog}
 
     async def add_to_cart(self, items: list[tuple[int, int]]) -> None:
         self._check()
+        if self.add_delay:
+            await asyncio.sleep(self.add_delay)
+        if self.fail_add:
+            raise self.fail_add
         self.cart_calls.append(list(items))
 
     async def checkout_url(self) -> str:
         self._check()
+        if self.fail_checkout:
+            raise self.fail_checkout
         return self.checkout

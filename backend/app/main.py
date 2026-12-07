@@ -1,3 +1,5 @@
+import asyncio
+import logging
 import os
 from collections.abc import Callable
 from datetime import date
@@ -11,12 +13,15 @@ from app.db import InUseError, PlanRepo, RecipeRepo, SettingsError, SettingsRepo
 from app.kifli.gateway import KifliGateway, KifliNotConnected
 from app.models import (
     Ingredient, KifliProduct, PlanEntry, PlanEntryIn, PlanSlot, PlanSlotIn, Recipe, RecipeIn, RecipeSummary, SettingItem, SettingItemsIn,
-    RangeShoppingPlan, RangeShoppingRequest, ShoppingPlan, ShoppingRequest,
+    RangeCartRequest, RangeShoppingPlan, RangeShoppingRequest, ShoppingPlan, ShoppingRequest, ShoppingSelection,
+    SkippedPlacement,
 )
 from app.planner import plan_shopping, selections_from_slots
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:5173")
+
+logger = logging.getLogger(__name__)
 
 
 class Added(BaseModel):
@@ -30,11 +35,19 @@ class CartResult(BaseModel):
     checkout_url: str
 
 
+class RangeCartResult(BaseModel):
+    plan: RangeShoppingPlan
+    added: list[Added]
+    checkout_url: str | None
+    marked_ordered: list[SkippedPlacement]
+
+
 def create_app(db_path: str, gateway: KifliGateway, today: Callable[[], date] = date.today) -> FastAPI:
     repo = RecipeRepo(db_path)
     settings = SettingsRepo(db_path)
     plan_repo = PlanRepo(db_path)
     app = FastAPI(title="Kifli recipes")
+    cart_lock = asyncio.Lock()  # serialises range-cart calls (double submit)
 
     @app.exception_handler(KifliNotConnected)
     async def _not_connected(_request: Request, _exc: KifliNotConnected) -> JSONResponse:
@@ -178,20 +191,57 @@ def create_app(db_path: str, gateway: KifliGateway, today: Callable[[], date] = 
     async def plan(req: ShoppingRequest) -> ShoppingPlan:
         return await _plan(req, req.refresh)
 
+    async def _range_plan(
+        start: date, end: date, pack_overrides: dict[int, int], include_ordered: bool, refresh: bool,
+    ) -> tuple[RangeShoppingPlan, list[ShoppingSelection], dict[int, Recipe]]:
+        slots = plan_repo.list_range(start, end)
+        dish_ids = [e.dish for s in slots for e in s.entries if e.dish is not None]
+        meal_order = [m.id for m in settings.list_meals()]
+        dishes = repo.get_many(dish_ids)
+        selections, without, skipped = selections_from_slots(slots, dishes, meal_order, include_ordered)
+        shopping_plan = await _plan(
+            ShoppingRequest(selections=selections, pack_overrides=pack_overrides, refresh=refresh), refresh,
+            {s.recipe_id: dishes[s.recipe_id] for s in selections})
+        range_shopping_plan = RangeShoppingPlan(
+            **shopping_plan.model_dump(), dishes_without_ingredients=without, skipped_ordered=skipped)
+        return range_shopping_plan, selections, dishes
+
     @app.post("/api/shopping/range/plan")
     async def range_plan(req: RangeShoppingRequest) -> RangeShoppingPlan:
         if req.start > req.end:
             raise HTTPException(422, "bad_range")
-        slots = plan_repo.list_range(req.start, req.end)
-        dish_ids = [e.dish for s in slots for e in s.entries if e.dish is not None]
-        meal_order = [m.id for m in settings.list_meals()]
-        dishes = repo.get_many(dish_ids)
-        selections, without, skipped = selections_from_slots(slots, dishes, meal_order, req.include_ordered)
-        shopping_plan = await _plan(
-            ShoppingRequest(selections=selections, pack_overrides=req.pack_overrides, refresh=req.refresh), req.refresh,
-            {s.recipe_id: dishes[s.recipe_id] for s in selections})
-        return RangeShoppingPlan(
-            **shopping_plan.model_dump(), dishes_without_ingredients=without, skipped_ordered=skipped)
+        shopping_plan, _selections, _dishes = await _range_plan(
+            req.start, req.end, req.pack_overrides, req.include_ordered, req.refresh)
+        return shopping_plan
+
+    @app.post("/api/shopping/range/cart")
+    async def range_cart(req: RangeCartRequest) -> RangeCartResult:
+        if req.start > req.end:
+            raise HTTPException(422, "bad_range")
+        async with cart_lock:
+            if not await gateway.is_connected():
+                raise KifliNotConnected()
+            shopping_plan, selections, dishes = await _range_plan(
+                req.start, req.end, req.pack_overrides, req.include_ordered, refresh=True)
+            items = [(line.product_id, line.packs) for line in shopping_plan.lines if line.packs > 0]
+            if not items:
+                raise HTTPException(400, "nothing_to_order")
+            await gateway.add_to_cart(items)
+            # The products are in the cart now: mark first, so a failing checkout link can't lead to a second fill.
+            plan_repo.mark_ordered([(s.date, s.meal, s.recipe_id) for s in selections])
+            try:
+                checkout_url = await gateway.checkout_url()
+            except Exception:
+                logger.exception("checkout_url failed after the range cart was filled")
+                checkout_url = None
+        return RangeCartResult(
+            plan=shopping_plan,
+            added=[Added(product_id=pid, packs=packs) for pid, packs in items],
+            checkout_url=checkout_url,
+            marked_ordered=[
+                SkippedPlacement(dish_id=s.recipe_id, title=dishes[s.recipe_id].title, date=s.date, meal=s.meal)
+                for s in selections],
+        )
 
     @app.post("/api/shopping/cart")
     async def cart(req: ShoppingRequest) -> CartResult:
