@@ -163,6 +163,7 @@ class RangeShoppingRequest(BaseModel):
     end: dt.date
     pack_overrides: dict[int, int] = Field(default_factory=dict)
     refresh: bool = False
+    include_ordered: bool = False
 
 
 class Use(BaseModel):
@@ -209,5 +210,13 @@ class DishWithoutIngredients(BaseModel):
     dates: list[dt.date]
 
 
+class SkippedPlacement(BaseModel):
+    dish_id: int
+    title: str
+    date: dt.date
+    meal: str
+
+
 class RangeShoppingPlan(ShoppingPlan):
     dishes_without_ingredients: list[DishWithoutIngredients]
+    skipped_ordered: list[SkippedPlacement]

@@ -64,7 +64,7 @@ def line(data, prod):
     return next(l for l in data["lines"] if l["product_id"] == prod.product_id)
 
 
-EMPTY = {"lines": [], "home_items": [], "total_cost": 0, "dishes_without_ingredients": []}
+EMPTY = {"lines": [], "home_items": [], "total_cost": 0, "dishes_without_ingredients": [], "skipped_ordered": []}
 
 
 @pytest.fixture

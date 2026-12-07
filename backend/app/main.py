@@ -157,8 +157,9 @@ def create_app(db_path: str, gateway: KifliGateway, today: Callable[[], date] = 
 
     # --- Shopping ----------------------------------------------------------------------------
 
-    async def _plan(req: ShoppingRequest, refresh: bool) -> ShoppingPlan:
-        recipes = repo.get_many([s.recipe_id for s in req.selections])
+    async def _plan(req: ShoppingRequest, refresh: bool, recipes: dict[int, Recipe] | None = None) -> ShoppingPlan:
+        if recipes is None:
+            recipes = repo.get_many([s.recipe_id for s in req.selections])
         missing = [s.recipe_id for s in req.selections if s.recipe_id not in recipes]
         if missing:
             raise HTTPException(404, f"recipe_not_found: {missing[0]}")
@@ -184,10 +185,13 @@ def create_app(db_path: str, gateway: KifliGateway, today: Callable[[], date] = 
         slots = plan_repo.list_range(req.start, req.end)
         dish_ids = [e.dish for s in slots for e in s.entries if e.dish is not None]
         meal_order = [m.id for m in settings.list_meals()]
-        selections, without = selections_from_slots(slots, repo.get_many(dish_ids), meal_order)
+        dishes = repo.get_many(dish_ids)
+        selections, without, skipped = selections_from_slots(slots, dishes, meal_order, req.include_ordered)
         shopping_plan = await _plan(
-            ShoppingRequest(selections=selections, pack_overrides=req.pack_overrides, refresh=req.refresh), req.refresh)
-        return RangeShoppingPlan(**shopping_plan.model_dump(), dishes_without_ingredients=without)
+            ShoppingRequest(selections=selections, pack_overrides=req.pack_overrides, refresh=req.refresh), req.refresh,
+            {s.recipe_id: dishes[s.recipe_id] for s in selections})
+        return RangeShoppingPlan(
+            **shopping_plan.model_dump(), dishes_without_ingredients=without, skipped_ordered=skipped)
 
     @app.post("/api/shopping/cart")
     async def cart(req: ShoppingRequest) -> CartResult:

@@ -4,7 +4,7 @@ import math
 
 from app.models import (
     DishWithoutIngredients, HomeItem, Ingredient, KifliProduct, PlanSlot, Recipe, ShoppingLine, ShoppingPlan,
-    ShoppingRequest, ShoppingSelection, Use,
+    ShoppingRequest, ShoppingSelection, SkippedPlacement, Use,
 )
 from app.units import to_base
 
@@ -78,11 +78,14 @@ def plan_shopping(recipes: dict[int, Recipe], req: ShoppingRequest) -> ShoppingP
 
 
 def selections_from_slots(
-    slots: list[PlanSlot], dishes: dict[int, Recipe], meal_order: list[str],
-) -> tuple[list[ShoppingSelection], list[DishWithoutIngredients]]:
-    """Turn the placements in plan slots into shopping selections (range shopping)."""
+    slots: list[PlanSlot], dishes: dict[int, Recipe], meal_order: list[str], include_ordered: bool = False,
+) -> tuple[list[ShoppingSelection], list[DishWithoutIngredients], list[SkippedPlacement]]:
+    """Turn the placements in plan slots into shopping selections (range shopping).
+
+    Ordered placements are left out and reported as skipped, unless include_ordered."""
     position = {meal: pos for pos, meal in enumerate(meal_order)}
     selections: list[ShoppingSelection] = []
+    skipped: list[SkippedPlacement] = []
     empty_dates: dict[int, set] = {}
     for slot in sorted((s for s in slots if s.meal in position), key=lambda s: (s.date, position[s.meal])):
         if slot.not_cooking:
@@ -90,6 +93,9 @@ def selections_from_slots(
         for entry in slot.entries:
             dish = dishes.get(entry.dish) if entry.dish is not None else None
             if entry.leftover or dish is None:
+                continue
+            if entry.ordered and not include_ordered:
+                skipped.append(SkippedPlacement(dish_id=dish.id, title=dish.title, date=slot.date, meal=slot.meal))
                 continue
             selections.append(ShoppingSelection(
                 recipe_id=dish.id, servings=entry.servings or dish.servings, ingredients=entry.ingredients,
@@ -99,7 +105,7 @@ def selections_from_slots(
     without = sorted(
         (DishWithoutIngredients(dish_id=i, title=dishes[i].title, dates=sorted(d)) for i, d in empty_dates.items()),
         key=lambda x: (x.dates[0], x.title))
-    return selections, without
+    return selections, without, skipped
 
 
 def _scaled(ing: Ingredient, scale: float) -> tuple[float | None, str | None]:

@@ -45,9 +45,9 @@ Depends on: none.
 
 ## 4. Leaving ordered placements out of the shopping plan
 
-Status: todo
+Status: done
 
-The shopping plan from a range skips ordered placements by default, reports how many it skipped, and can include them when asked.
+The shopping plan from a range skips ordered placements by default, lists each placement it skipped (the count is the list's length), and can include them when asked.
 
 Done when:
 - A range holding one ordered and one unordered placement shops only the unordered one and reports one skipped, with its dish and date.
