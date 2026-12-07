@@ -13,9 +13,10 @@ The order of work follows the order of value: the planner is useful on its own f
 - **Planner first.** The home screen is the meal plan, not the recipe list.
 - **Hungarian only**, as specified in `docs/hungarian-ui.md`.
 - **Responsive.** Every screen has a deliberate layout at phone width (about 390px) and on desktop.
-- **Single user, local.** No app accounts. The only login is Kifli OAuth. It runs on localhost.
+- **Local and single user through milestone 4, hosted with accounts from milestone 5 on.** Milestones 1 to 4 were built with no app accounts, running on localhost, with Kifli OAuth as the only login. Milestones 5 to 7 turn that into a hosted app where each account signs in with Google and sees only its own household's data.
+- **A household owns the data, not a user.** Dishes, the plan, meals and the team belong to a household. An account belongs to exactly one household.
 - **The prototype is the UI reference.** `prototypes/meal-plan/index.html` shows the agreed planner interface and interactions. The real app follows it unless a spec says otherwise. Its data is hardcoded and its code is not to be reused.
-- **Keep the stack.** FastAPI and SQLite in `backend/`, Vite, React and Tailwind in `frontend/`. The browser never talks to Kifli directly.
+- **Keep the stack.** FastAPI in `backend/`, Vite, React and Tailwind in `frontend/`. The database is SQLite through milestone 4 and Postgres, on Supabase, from milestone 5. The browser never talks to Kifli directly.
 
 ## Words used in this plan
 
@@ -178,6 +179,126 @@ Before milestone 1 can be run:
 - With `KIFLI_ENABLED` on, the milestone 3 flow from the plan to a filled cart still works.
 - Test suites pass in both states, with Kifli faked in tests.
 
+## Milestone 5: Database
+
+**Goal.** Move the app's data from SQLite to Postgres and make every piece of it belong to a household. Nothing changes on screen. After this milestone the data layer is ready for more than one account, and that is proven by tests before any login exists.
+
+**In scope**
+
+- **Postgres** replaces SQLite for all app data, configured through one `DATABASE_URL` environment variable. The database is Supabase's, used as plain Postgres: the backend is its only client, and Supabase's own API can read nothing.
+- **Versioned migrations**, SQL files run by the Supabase CLI, replace the `CREATE TABLE IF NOT EXISTS` script and the column checks in `db.py`. The schema is created and changed only through them.
+- **Households**: a household record, and a household on every dish, plan slot, plan history row, meal and team entry. Every query reads and writes within one household. Meal and team ids need only be unique within a household.
+- **One fixed household for now**: the backend resolves "the current household" in one place, which milestone 6 replaces with the signed-in account's household. A new household starts with the five default meals.
+- **Import of the existing data**: a one-off command that copies a local `app.db` into Postgres as one household.
+- **Running it locally and in CI**: one command of the Supabase CLI starts a local Postgres; the backend tests run against Postgres, each test isolated from the others, and CI does the same.
+- **README**: how to start the database, run the migrations and import old data.
+
+**Out of scope**
+
+- Sign-in, sessions, or anything on screen about accounts.
+- Kifli tokens, which stay in `kifli_auth.json` until milestone 8.
+- Hosting, and a Supabase project in the cloud (milestone 7).
+- Anything that connects to the real Kifli server.
+- Keeping SQLite as a supported second database.
+
+**Done when**
+
+- The existing backend and frontend test suites pass with the backend on Postgres, locally and in CI.
+- An empty database is brought to the current schema by the migrations alone.
+- The existing `app.db` is imported and the app shows the same dishes, plan, meals and team as before.
+- For every endpoint, a test shows that one household can neither read nor change another household's data.
+- The milestone 3 flow still passes its tests, with Kifli faked.
+
+## Milestone 6: Accounts
+
+**Goal.** Sign in with Google, and see only your own household's data. After this milestone the app is safe to put on the internet.
+
+**In scope**
+
+- **Google sign-in only.** No passwords, no email links.
+- **Allowed emails**: only addresses on a list may sign in. The list is a backend environment variable and starts with the owner's address alone. Anyone else gets a plain explanation, and no account or household is created for them.
+- **Sessions** kept on the server and carried in a cookie that scripts cannot read. Sign out ends the session.
+- **A new account gets its own household** with the default meals and an empty plan. The owner's account is attached to the household imported in milestone 5.
+- **Every endpoint requires a session**, apart from sign-in and its callback. The current household comes from the session.
+- **Sign-in page** in Hungarian, on phone and desktop. An expired session sends the user back to it without losing the page they were on.
+- **Account menu**: who is signed in, and sign out.
+- **Delete account**: removes the account and, as it is the household's only member, the household's data, after a confirmation.
+- **Requests that change data are protected** against being triggered from another site.
+- **Tests** run with a faked Google sign-in.
+
+**Out of scope**
+
+- Inviting a second person into a household.
+- Other sign-in methods.
+- Changing the list of allowed emails from the UI.
+- Kifli per account. With `KIFLI_ENABLED` on, Kifli is still one shared connection, so it must stay off anywhere with more than one account.
+
+**Done when**
+
+- Signed out, every data endpoint answers 401 and the app shows the sign-in page.
+- An address that is not on the list cannot sign in, and nothing is created for it.
+- Two accounts each see and change only their own dishes, plan, meals and team.
+- Signing out and back in shows the same plan.
+- Deleting an account removes its data and leaves the other account's untouched.
+- Test suites pass.
+
+## Milestone 7: Deployment (MVP)
+
+**Goal.** The app runs at a public address, with the data backed up. This is the MVP: a person on the allowed list can open the address, sign in and plan their meals.
+
+**In scope**
+
+- **Hosting**: one service that serves both the API and the built frontend, over HTTPS, with the database on Supabase. The provider of the service is chosen in this milestone.
+- **Configuration through environment variables**: database, Google sign-in, session secret, allowed emails, public address. `KIFLI_ENABLED` is not set.
+- **Deploys from CI** after the tests pass on `main`, running the migrations first.
+- **Backups**: daily, and a restore tried once into an empty database. Supabase's free plan has no automatic backups, so this milestone picks between a paid plan and a backup job of our own.
+- **Errors are logged** where they can be read after the fact, and there is a health check.
+- **The owner's data** is imported into the hosted database.
+- **A short privacy note** in Hungarian: what is stored, and how to delete it.
+- **README**: how to deploy, restore a backup and add an allowed email.
+
+**Out of scope**
+
+- Kifli in the hosted app (milestone 8).
+- Opening sign-up to everyone.
+- A custom domain, unless it comes for free with the provider.
+- A shopping list without Kifli (in `docs/backlog.md`).
+
+**Done when**
+
+- On a phone, at the public address, the owner signs in and finds their imported plan.
+- A second address added to the list can sign in and gets an empty plan of its own.
+- A merge to `main` reaches the public address without manual steps.
+- A backup has been restored and checked.
+- The public address shows no Kifli wording or controls.
+
+## Milestone 8: Kifli per account
+
+**Goal.** Each household connects its own Kifli account, so Kifli can be turned on in the hosted app. It starts by checking that Kifli's OAuth allows this.
+
+**In scope**
+
+- **Check Kifli's OAuth first**: find out whether Kifli accepts a redirect address that is not localhost, and record the answer under Decisions.
+- **Kifli tokens per household**, stored encrypted in the database instead of `kifli_auth.json`.
+- **Connecting is per account**: several people can be part way through connecting at once, and each ends up with their own connection.
+- **Every Kifli call uses the caller's household's connection**: status, search, product details, cart.
+- **Disconnect Kifli** from the UI.
+- **`KIFLI_ENABLED` on in the hosted app.**
+- **The owner's existing local connection** is not carried over; they connect again.
+
+**Out of scope**
+
+- Turning Kifli on or off per household.
+- Anything new in the shopping flow.
+
+**Done when**
+
+- Two accounts connect two different Kifli accounts, and each fills only its own cart.
+- An account that has not connected sees the connect prompt, never another account's products or cart.
+- Disconnecting removes the stored tokens.
+- The milestone 3 flow works at the public address, on a phone.
+- Test suites pass, with Kifli faked in tests.
+
 ## Later
 
 Ideas beyond these milestones are kept in `docs/backlog.md`.
@@ -190,3 +311,9 @@ Ideas beyond these milestones are kept in `docs/backlog.md`.
 - **Servings** are per dish and per occasion, with no link to the team size (2026-12-06).
 - **"Étel", not "recept"**, in the UI (2026-12-06).
 - **Kifli is off by default** and turned on by an environment variable on the backend, not from the UI (2026-12-07).
+- **Postgres** replaces SQLite from milestone 5 (2026-12-07).
+- **Supabase** provides the database and nothing else. Sign-in and sessions stay in our backend (2026-12-07).
+- **A household owns the data**, and an account belongs to one household. Inviting a second person comes after the MVP (2026-12-07).
+- **Sign-in is Google only** (2026-12-07).
+- **Only listed emails may sign in**, and the list starts with the owner's address alone. It is set where the app runs, not in the UI (2026-12-07).
+- **The MVP is milestone 7**: hosted, with accounts, Kifli off. Kifli in the hosted app follows in milestone 8 (2026-12-07).

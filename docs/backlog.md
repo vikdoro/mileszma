@@ -9,10 +9,10 @@ Ideas that belong after the milestones in `docs/plan.md`, or that came up and we
 - **Repetition hints** in the plan view, such as marking a dish that appears twice in the range.
 - **Importing dishes** from a URL or from Kifli's recipe catalogue.
 - **Photos and tags** on dishes.
-- **Sharing the plan** with the rest of the team (read-only link, or accounts).
+- **Sharing the plan** with the rest of the team: invite a second account into the household (households exist from milestone 5), or a read-only link.
+- **Open sign-up**, or managing the list of allowed emails from the UI (milestone 6 uses a fixed list).
 - **Mass, volume and piece conversion** ("1 egg = 50 g").
-- **Deployment** beyond localhost: hosting, a login for the app, backups. Comes after the Kifli switch (milestone 4).
-- **Shopping list without Kifli**: sum the plan's ingredients into a plain list.
+- **Shopping list without Kifli**: sum the plan's ingredients into a plain list. Until milestone 8 the hosted app has no other way to say what to buy.
 - **Move or drag a dish** between slots in the plan.
 - **Undo** after removing a dish or clearing a slot.
 - **Leftovers from an ordered day** (milestone 3): the leftovers picker also offers dishes from days whose shopping was already ordered.
