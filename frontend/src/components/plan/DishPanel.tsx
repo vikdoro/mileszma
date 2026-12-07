@@ -126,6 +126,19 @@ function OverrideStatus({ ingredients, busy, onReset }: { ingredients: Ingredien
   );
 }
 
+// Feature 10 (M3): docs/milestones/03-kifli-order/10-ordered-marker-in-the-plan.md
+function OrderedStatus({ busy, onClear }: { busy: boolean; onClear: () => void }) {
+  return (
+    <div>
+      <p className="mt-2 text-sm text-green-700">Megrendelve a Kifliről, a következő bevásárlásból kimarad.</p>
+      <p className="mt-1 text-xs text-gray-500">Ha az adagot vagy a hozzávalókat módosítod, újra bekerül a bevásárlásba.</p>
+      <button type="button" disabled={busy} onClick={onClear} className="inline-flex min-h-10 items-center text-sm text-green-700 underline disabled:opacity-40">
+        Megrendelt jelölés törlése
+      </button>
+    </div>
+  );
+}
+
 function RemoveButton({ onRemove }: { onRemove: () => void }) {
   return (
     <button
@@ -162,6 +175,7 @@ export function DishPanel({
   onEditDone,
   onSaveIngredients,
   onResetIngredients,
+  onClearOrdered,
 }: {
   dishId: number;
   dishes: Map<number, RecipeSummary>;
@@ -177,6 +191,7 @@ export function DishPanel({
   onEditDone: () => void;
   onSaveIngredients: (list: Ingredient[]) => Promise<void>;
   onResetIngredients: () => void; // clears the override (M2 feature 11)
+  onClearOrdered: () => void; // clears the ordered marker (M3 feature 10)
 }) {
   const dish = dishes.get(dishId);
   if (editing && dish && entry) {
@@ -197,6 +212,7 @@ export function DishPanel({
       )}
       {dish && entry && (
         <>
+          {entry.ordered === true && <OrderedStatus busy={busy} onClear={onClearOrdered} />}
           <ServingsStepper entry={entry} dish={dish} busy={busy} onServings={onServings} />
           {team.length >= 2 && <CookChoice entry={entry} team={team} busy={busy} onCook={onCook} />}
           <button

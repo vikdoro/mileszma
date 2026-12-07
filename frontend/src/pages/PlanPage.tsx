@@ -14,7 +14,7 @@ import { planPath, rangeFromSearch } from "../lib/planLink";
 import { shoppingPath, shoppingRangeFromPlan } from "../lib/shoppingLink";
 import { isPlanned, planProgress } from "../lib/progress";
 import type { PlanProgress } from "../lib/progress";
-import { leftoversLabel, notCookingLabel, notCookingSlot, placementNote, withCook, withIngredients, withLeftover, withPlacement, withServings, withoutLeftover, withoutPlacement, withoutUnknownCooks } from "../lib/picker";
+import { leftoversLabel, notCookingLabel, notCookingSlot, placementNote, withCook, withIngredients, withLeftover, withPlacement, withServings, withoutLeftover, withoutOrdered, withoutPlacement, withoutUnknownCooks } from "../lib/picker";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const LOAD_ERROR = "A tervet nem sikerült betölteni.";
@@ -141,6 +141,11 @@ function EntryChip({
     >
       <span className="min-w-0 break-words">{title}</span>
       {small && <small className="whitespace-nowrap text-xs text-gray-500">{small}</small>}
+      {entry.ordered === true && (
+        <span data-ordered className="whitespace-nowrap text-xs font-medium text-green-700">
+          <span aria-hidden="true">✓</span> megrendelve
+        </span>
+      )}
       {Array.isArray(entry.ingredients) && (
         <span data-override className="whitespace-nowrap text-xs font-medium text-amber-800">
           módosított hozzávalók
@@ -371,6 +376,9 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
   // Feature 11 (M2): docs/milestones/02-dishes-and-ingredients/11-override-indicator-and-reset.md
   const resetIngredients = (sh: SlotSheet, dish: number) =>
     void save(sh.date, sh.meal.id, withIngredients(slots.get(slotKey(sh.date, sh.meal.id)), dish, null));
+  // Feature 10 (M3): docs/milestones/03-kifli-order/10-ordered-marker-in-the-plan.md
+  const clearOrdered = (sh: SlotSheet, dish: number) =>
+    void save(sh.date, sh.meal.id, withoutOrdered(slots.get(slotKey(sh.date, sh.meal.id)), dish));
   const addLeftover = (sh: SlotSheet, dish: number | null) => {
     setSheet(null);
     void save(sh.date, sh.meal.id, withLeftover(slots.get(slotKey(sh.date, sh.meal.id)), dish));
@@ -537,6 +545,7 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
               }
               onSaveIngredients={(list) => saveIngredients(sheet, sheet.dish, list)}
               onResetIngredients={() => resetIngredients(sheet, sheet.dish)}
+              onClearOrdered={() => clearOrdered(sheet, sheet.dish)}
             />
           )}
         </Sheet>

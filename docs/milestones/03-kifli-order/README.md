@@ -123,7 +123,7 @@ Depends on: 5, 7.
 
 ## 10. Ordered marker in the plan
 
-Status: todo
+Status: done
 
 Show on the plan which placements were ordered, and let the user clear the marker on one placement.
 

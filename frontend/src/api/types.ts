@@ -71,6 +71,8 @@ export interface PlanEntry {
   cook: string | null;
   // Placement override for this occasion (M2 feature 10). null or absent = no override; [] is an override.
   ingredients?: Ingredient[] | null;
+  // M3 feature 3: part of a cart the app filled. The server keeps it only when sent back unchanged.
+  ordered?: boolean;
 }
 
 export interface PlanSlot {

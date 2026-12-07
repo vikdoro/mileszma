@@ -164,3 +164,9 @@ export function withIngredients(slot: PlanSlot | undefined, dish: number, ingred
   const entries = (slot?.entries ?? []).map((e) => (!e.leftover && e.dish === dish ? { ...e, ingredients } : { ...e }));
   return { not_cooking: false, entries };
 }
+
+// M3 feature 10: docs/milestones/03-kifli-order/10-ordered-marker-in-the-plan.md
+export function withoutOrdered(slot: PlanSlot | undefined, dish: number): PlanSlotIn {
+  const entries = (slot?.entries ?? []).map((e) => (!e.leftover && e.dish === dish ? { ...e, ordered: false } : { ...e }));
+  return { not_cooking: false, entries };
+}
