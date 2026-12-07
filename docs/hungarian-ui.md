@@ -15,7 +15,7 @@ Make the app Hungarian only. Every user-visible label, message and number format
 
 ### Document shell (`frontend/index.html`)
 
-- `<html lang="hu">` and `<title>Ételek</title>` (was `Receptek`; changed by milestone 1 feature 6, which also renamed "recept" to "étel" in every string below).
+- `<html lang="hu">` and `<title>Mi lesz ma?</title>` (was `Receptek`; changed by milestone 1 feature 6, which also renamed "recept" to "étel" in every string below).
 
 ### Number and unit formatting (`frontend/src/lib/format.ts`)
 

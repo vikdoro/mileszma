@@ -12,7 +12,7 @@ export function AppNav({ today = todayIso() }: { today?: string } = {}) {
   return (
     <header className="border-b border-gray-200 bg-white">
       <div className="mx-auto flex w-full max-w-6xl items-center gap-4 px-4 py-1 sm:px-6">
-        <span className="text-lg font-bold text-green-700">Kifli</span>
+        <span className="whitespace-nowrap text-lg font-bold text-green-700">Mi lesz ma?</span>
         <nav aria-label="Fő menü" className="flex gap-2">
           <NavLink to="/" end className={linkClass}>
             Terv
