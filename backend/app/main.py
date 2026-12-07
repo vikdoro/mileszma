@@ -1,7 +1,7 @@
 import asyncio
 import logging
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import date
 from pathlib import Path
 
@@ -24,6 +24,14 @@ FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:5173")
 logger = logging.getLogger(__name__)
 
 
+def kifli_enabled(env: Mapping[str, str]) -> bool:
+    return env.get("KIFLI_ENABLED", "").strip().lower() in {"1", "true"}
+
+
+class AppConfig(BaseModel):
+    kifli_enabled: bool
+
+
 class Added(BaseModel):
     product_id: int
     packs: int
@@ -42,7 +50,8 @@ class RangeCartResult(BaseModel):
     marked_ordered: list[SkippedPlacement]
 
 
-def create_app(db_path: str, gateway: KifliGateway, today: Callable[[], date] = date.today) -> FastAPI:
+def create_app(db_path: str, gateway: KifliGateway | None, today: Callable[[], date] = date.today) -> FastAPI:
+    """A `gateway` of None means Kifli is off: the Kifli and cart routes are not registered."""
     repo = RecipeRepo(db_path)
     settings = SettingsRepo(db_path)
     plan_repo = PlanRepo(db_path)
@@ -65,6 +74,12 @@ def create_app(db_path: str, gateway: KifliGateway, today: Callable[[], date] = 
         known = {m.id for m in settings.list_meals()}
         if any(m not in known for m in meals):
             raise HTTPException(422, "unknown_meal")
+
+    # --- Config ------------------------------------------------------------------------------
+
+    @app.get("/api/config")
+    def get_config() -> AppConfig:
+        return AppConfig(kifli_enabled=gateway is not None)
 
     # --- Recipes -----------------------------------------------------------------------------
 
@@ -176,7 +191,7 @@ def create_app(db_path: str, gateway: KifliGateway, today: Callable[[], date] = 
         missing = [s.recipe_id for s in req.selections if s.recipe_id not in recipes]
         if missing:
             raise HTTPException(404, f"recipe_not_found: {missing[0]}")
-        if refresh and await gateway.is_connected():
+        if refresh and gateway is not None and await gateway.is_connected():
             lists = [r.ingredients for r in recipes.values()] + [
                 s.ingredients for s in req.selections if s.ingredients is not None]
             ids = sorted({i.kifli_product.product_id for ings in lists for i in ings if i.kifli_product})
@@ -214,80 +229,81 @@ def create_app(db_path: str, gateway: KifliGateway, today: Callable[[], date] = 
             req.start, req.end, req.pack_overrides, req.include_ordered, req.refresh)
         return shopping_plan
 
-    @app.post("/api/shopping/range/cart")
-    async def range_cart(req: RangeCartRequest) -> RangeCartResult:
-        if req.start > req.end:
-            raise HTTPException(422, "bad_range")
-        async with cart_lock:
+    if gateway is not None:
+        @app.post("/api/shopping/range/cart")
+        async def range_cart(req: RangeCartRequest) -> RangeCartResult:
+            if req.start > req.end:
+                raise HTTPException(422, "bad_range")
+            async with cart_lock:
+                if not await gateway.is_connected():
+                    raise KifliNotConnected()
+                shopping_plan, selections, dishes = await _range_plan(
+                    req.start, req.end, req.pack_overrides, req.include_ordered, refresh=True)
+                items = [(line.product_id, line.packs) for line in shopping_plan.lines if line.packs > 0]
+                if not items:
+                    raise HTTPException(400, "nothing_to_order")
+                await gateway.add_to_cart(items)
+                # The products are in the cart now: mark first, so a failing checkout link can't lead to a second fill.
+                plan_repo.mark_ordered([(s.date, s.meal, s.recipe_id) for s in selections])
+                try:
+                    checkout_url = await gateway.checkout_url()
+                except Exception:
+                    logger.exception("checkout_url failed after the range cart was filled")
+                    checkout_url = None
+            return RangeCartResult(
+                plan=shopping_plan,
+                added=[Added(product_id=pid, packs=packs) for pid, packs in items],
+                checkout_url=checkout_url,
+                marked_ordered=[
+                    SkippedPlacement(dish_id=s.recipe_id, title=dishes[s.recipe_id].title, date=s.date, meal=s.meal)
+                    for s in selections],
+            )
+
+        @app.post("/api/shopping/cart")
+        async def cart(req: ShoppingRequest) -> CartResult:
             if not await gateway.is_connected():
                 raise KifliNotConnected()
-            shopping_plan, selections, dishes = await _range_plan(
-                req.start, req.end, req.pack_overrides, req.include_ordered, refresh=True)
+            shopping_plan = await _plan(req, refresh=True)
             items = [(line.product_id, line.packs) for line in shopping_plan.lines if line.packs > 0]
             if not items:
                 raise HTTPException(400, "nothing_to_order")
             await gateway.add_to_cart(items)
-            # The products are in the cart now: mark first, so a failing checkout link can't lead to a second fill.
-            plan_repo.mark_ordered([(s.date, s.meal, s.recipe_id) for s in selections])
-            try:
-                checkout_url = await gateway.checkout_url()
-            except Exception:
-                logger.exception("checkout_url failed after the range cart was filled")
-                checkout_url = None
-        return RangeCartResult(
-            plan=shopping_plan,
-            added=[Added(product_id=pid, packs=packs) for pid, packs in items],
-            checkout_url=checkout_url,
-            marked_ordered=[
-                SkippedPlacement(dish_id=s.recipe_id, title=dishes[s.recipe_id].title, date=s.date, meal=s.meal)
-                for s in selections],
-        )
+            return CartResult(
+                plan=shopping_plan,
+                added=[Added(product_id=pid, packs=packs) for pid, packs in items],
+                checkout_url=await gateway.checkout_url(),
+            )
 
-    @app.post("/api/shopping/cart")
-    async def cart(req: ShoppingRequest) -> CartResult:
-        if not await gateway.is_connected():
-            raise KifliNotConnected()
-        shopping_plan = await _plan(req, refresh=True)
-        items = [(line.product_id, line.packs) for line in shopping_plan.lines if line.packs > 0]
-        if not items:
-            raise HTTPException(400, "nothing_to_order")
-        await gateway.add_to_cart(items)
-        return CartResult(
-            plan=shopping_plan,
-            added=[Added(product_id=pid, packs=packs) for pid, packs in items],
-            checkout_url=await gateway.checkout_url(),
-        )
+        # --- Kifli -----------------------------------------------------------------------
 
-    # --- Kifli -------------------------------------------------------------------------------
+        @app.get("/api/kifli/status")
+        async def kifli_status() -> dict:
+            return {"connected": await gateway.is_connected()}
 
-    @app.get("/api/kifli/status")
-    async def kifli_status() -> dict:
-        return {"connected": await gateway.is_connected()}
+        @app.get("/api/kifli/search")
+        async def kifli_search(q: str = Query(min_length=1)) -> list[KifliProduct]:
+            return (await gateway.search(q))[:5]
 
-    @app.get("/api/kifli/search")
-    async def kifli_search(q: str = Query(min_length=1)) -> list[KifliProduct]:
-        return (await gateway.search(q))[:5]
+        @app.get("/api/kifli/products/{product_id}")
+        async def kifli_product(product_id: int) -> KifliProduct:
+            found = (await gateway.get_products([product_id])).get(product_id)
+            if found is None:
+                raise HTTPException(404, "product_not_found")
+            return found
 
-    @app.get("/api/kifli/products/{product_id}")
-    async def kifli_product(product_id: int) -> KifliProduct:
-        found = (await gateway.get_products([product_id])).get(product_id)
-        if found is None:
-            raise HTTPException(404, "product_not_found")
-        return found
+        @app.get("/api/kifli/login")
+        async def kifli_login() -> RedirectResponse:
+            if not hasattr(gateway, "login_url"):
+                raise HTTPException(501, "login_not_supported")
+            url = await gateway.login_url()
+            return RedirectResponse(url or FRONTEND_URL, status_code=302)
 
-    @app.get("/api/kifli/login")
-    async def kifli_login() -> RedirectResponse:
-        if not hasattr(gateway, "login_url"):
-            raise HTTPException(501, "login_not_supported")
-        url = await gateway.login_url()
-        return RedirectResponse(url or FRONTEND_URL, status_code=302)
-
-    @app.get("/api/kifli/callback")
-    async def kifli_callback(code: str, state: str | None = None, iss: str | None = None) -> RedirectResponse:
-        if not hasattr(gateway, "handle_callback"):
-            raise HTTPException(501, "login_not_supported")
-        await gateway.handle_callback(code, state, iss)
-        return RedirectResponse(FRONTEND_URL, status_code=302)
+        @app.get("/api/kifli/callback")
+        async def kifli_callback(code: str, state: str | None = None, iss: str | None = None) -> RedirectResponse:
+            if not hasattr(gateway, "handle_callback"):
+                raise HTTPException(501, "login_not_supported")
+            await gateway.handle_callback(code, state, iss)
+            return RedirectResponse(FRONTEND_URL, status_code=302)
 
     return app
 
@@ -316,10 +332,13 @@ def _with_fresh_prices(recipe: Recipe, fresh: dict[int, KifliProduct]) -> Recipe
 
 
 def _default_app() -> FastAPI:
-    from app.kifli.mcp_gateway import McpKifliGateway
-
     db_path = os.environ.get("KIFLI_APP_DB", str(DATA_DIR / "app.db"))
-    return create_app(db_path, McpKifliGateway(str(DATA_DIR / "kifli_auth.json")))
+    gateway = None
+    if kifli_enabled(os.environ):
+        from app.kifli.mcp_gateway import McpKifliGateway
+
+        gateway = McpKifliGateway(str(DATA_DIR / "kifli_auth.json"))
+    return create_app(db_path, gateway)
 
 
 app = _default_app()

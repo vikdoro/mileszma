@@ -149,9 +149,38 @@ Before milestone 1 can be run:
 - The user can go from the plan to a filled Kifli cart and a working checkout link, on a phone.
 - Test suites pass, with Kifli faked in tests.
 
+## Milestone 4: Kifli switch
+
+**Goal.** One switch turns the whole Kifli integration on or off, and it is off unless set. With it off the app is a complete meal planner with dishes and their ingredients, and nothing on screen mentions Kifli. With it on the app behaves as it does after milestone 3. This is the first step towards deploying the app somewhere other than localhost.
+
+**In scope**
+
+- **The switch**: one backend environment variable, `KIFLI_ENABLED`, off by default. It is set where the app runs, not in the UI, so a visitor to a deployed copy cannot turn it on. The frontend reads the state from the backend once, on load.
+- **Backend with Kifli off**: the Kifli endpoints (status, search, product details, login, callback) and the cart endpoint answer 404, and the app starts without creating the Kifli gateway or touching `kifli_auth.json`.
+- **Dish editor with Kifli off**: an ingredient is a name, an amount and a unit. No `Otthon` / `Kifli` choice, no product search, no product card, no connect prompt.
+- **Plan and navigation with Kifli off**: no `Bevásárlás` menu entry, no `Bevásárlás tervezése` button, no ordered markers, no connection badge on the dish list. Opening the shopping route by hand leads back to the plan.
+- **Nothing is lost while it is off**: linked Kifli products and ordered markers stay in the database. A dish that has linked products can be opened and saved with Kifli off and keeps them, and they show again when Kifli is turned on.
+- **With Kifli on**: everything from milestones 2 and 3 works as before, and ingredients are linked to real Kifli products. Ingredients added while it was off appear as `Otthon`, ready to be linked.
+- **README**: the variable, its default, and how to run locally with Kifli on.
+
+**Out of scope**
+
+- The deployment itself: hosting, a login for the app, backups. It stays in `docs/backlog.md` and comes after this milestone.
+- A shopping list without Kifli (summing the plan's ingredients into a plain list).
+- Changing the switch from the UI, or per user.
+- Removing Kifli data from the database when the switch is off.
+
+**Done when**
+
+- Started with no environment variables, the app shows no Kifli wording or controls on any page, on a phone and on a desktop, and the user can still plan meals and save dishes with ingredients.
+- With Kifli off, every Kifli endpoint and the cart endpoint answer 404, and nothing calls the gateway.
+- A dish with a linked product, saved with Kifli off and reopened with Kifli on, still has the product.
+- With `KIFLI_ENABLED` on, the milestone 3 flow from the plan to a filled cart still works.
+- Test suites pass in both states, with Kifli faked in tests.
+
 ## Later
 
-Ideas beyond these three milestones are kept in `docs/backlog.md`.
+Ideas beyond these milestones are kept in `docs/backlog.md`.
 
 ## Decisions
 
@@ -160,3 +189,4 @@ Ideas beyond these three milestones are kept in `docs/backlog.md`.
 - **Leftovers** are their own entry in a slot, with an optional dish, and are never shopped (2026-12-06).
 - **Servings** are per dish and per occasion, with no link to the team size (2026-12-06).
 - **"Étel", not "recept"**, in the UI (2026-12-06).
+- **Kifli is off by default** and turned on by an environment variable on the backend, not from the UI (2026-12-07).
