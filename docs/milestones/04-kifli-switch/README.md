@@ -53,7 +53,7 @@ Depends on: 2.
 
 ## 4. Ingredients without Kifli
 
-Status: todo
+Status: done
 
 With the switch off, an ingredient row in the dish editor and in the one-occasion override editor is a name, an amount and a unit, and linked products are kept through saving.
 

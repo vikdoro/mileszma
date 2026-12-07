@@ -127,19 +127,20 @@ The remaining pages aren't pinned by tests, but they must use these strings:
   - Buttons: `Mentés`, `Törlés`, delete confirmation `Biztosan törlöd?` with `Igen, törlöm` / `Mégse`.
   - Dish used on an active day (milestone 2 feature 8, `dishInUseText` in `src/lib/dishDelete.ts`): `Nem törölhető, mert be van tervezve: <dates> Előbb vedd ki a tervből.` The dates are written as in the meals sheet (`blockedText`): at most three, `dec. 10., dec. 12.`, then `és még <n> napon.` for the rest. Other delete errors use `errorMessage` (below).
   - Ingredient row strings live in `components/ingredients/IngredientRow.tsx` (product search and card in `ProductPicker.tsx` / `ProductCard.tsx` beside it).
-  - Ingredient row, placeholders and labels: placeholders `Mennyiség` and `Hozzávaló`; `aria-label`s `Mennyiség: <label>`, `Mértékegység: <label>`, `Hozzávaló neve (<n>.)` and `Forrás: <label>`.
-  - Ingredient row, buttons and fallbacks: source buttons `Otthon` / `Kifli`; remove button `Eltávolítás` with `aria-label` `Eltávolítás: <label>`; the fallback label `<n>. hozzávaló`.
+  - Ingredient row, placeholders and labels: placeholders `Mennyiség` and `Hozzávaló`; `aria-label`s `Mennyiség: <label>`, `Mértékegység: <label>`, `Hozzávaló neve (<n>.)` and `Forrás: <label>` (only with Kifli on, milestone 4 feature 4).
+  - Ingredient row, buttons and fallbacks: source buttons `Otthon` / `Kifli` (only with Kifli on); remove button `Eltávolítás` with `aria-label` `Eltávolítás: <label>`; the fallback label `<n>. hozzávaló`.
   - Meals it suits (milestone 1 feature 7): fieldset legend `Étkezések`, hint `Melyik étkezésekhez illik? Ha egyiket sem jelölöd be, mindegyikhez.`, one checkbox per meal labelled with the meal's name, `Minden étkezéshez illik.` when none is ticked, `Betöltés…` while loading, `Az étkezéseket nem sikerült betölteni.` on error.
   - Side (milestone 1 feature 7): fieldset legend `Köret`, radios `Egyik sem` / `Ez egy köret` / `Köret kell mellé`.
-  - Product search: placeholder `Keresés a Kiflin, pl. joghurt`, `aria-label` `Kifli keresés: <label>`, button `Keresés`, `Nincs találat.`. The linked product card is a group with `aria-label` `Kifli termék: <label>` (name, price, pack size, `Megnézem a Kiflin`; no description) with the buttons `Másik termék` (opens the search and keeps the product) and `Termék eltávolítása`; the search has a cancel button `Mégse` with `aria-label` `Mégse: <label>` while a product is linked. An out-of-stock product shows `Jelenleg nem kapható` on its own, on the card and in the results. The pack size is Kifli's own text, falling back to the parsed pack (`330 g`). The search area shows the `KifliConnection` prompt (above) as soon as the status says not connected, and after a 409 `kifli_not_connected` from a search or a product pick (instead of a red error); it re-checks the status when the window regains focus.
+  - Only with Kifli on (milestone 4 feature 4): Product search: placeholder `Keresés a Kiflin, pl. joghurt`, `aria-label` `Kifli keresés: <label>`, button `Keresés`, `Nincs találat.`. The linked product card is a group with `aria-label` `Kifli termék: <label>` (name, price, pack size, `Megnézem a Kiflin`; no description) with the buttons `Másik termék` (opens the search and keeps the product) and `Termék eltávolítása`; the search has a cancel button `Mégse` with `aria-label` `Mégse: <label>` while a product is linked. An out-of-stock product shows `Jelenleg nem kapható` on its own, on the card and in the results. The pack size is Kifli's own text, falling back to the parsed pack (`330 g`). The search area shows the `KifliConnection` prompt (above) as soon as the status says not connected, and after a 409 `kifli_not_connected` from a search or a product pick (instead of a red error); it re-checks the status when the window regains focus.
   - Validation messages:
     - `Adj nevet az ételnek.`
     - `Az adagszám legalább 1 legyen.`
     - `Minden hozzávalónak kell név.`
     - `<name>: a mennyiség legyen 0-nál nagyobb.`
     - `<name>: válassz mértékegységet.`
-    - `<name>: a Kifliről rendelt hozzávalóhoz mennyiség kell.`
-    - `<name>: válassz Kifli terméket.`
+    - `<name>: a Kifliről rendelt hozzávalóhoz mennyiség kell.` (Kifli on)
+    - `<name>: válassz Kifli terméket.` (Kifli on)
+    - `<name>: adj meg mennyiséget.` (Kifli off: a linked ingredient whose amount was cleared, milestone 4 decision 4)
     - Name fallback: `Egy hozzávaló`.
 - **Any string not listed:** translate it into natural, informal Hungarian (tegezés, as Kifli itself uses). No English may remain in the UI. `Kifli` and unit symbols are fine.
 
