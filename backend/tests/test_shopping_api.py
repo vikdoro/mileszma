@@ -48,9 +48,9 @@ def test_plan_servings_validation(client, two_recipes):
     assert r.status_code == 422
 
 
-def test_plan_refresh_uses_fresh_prices_without_saving(tmp_path):
+def test_plan_refresh_uses_fresh_prices_without_saving(pg_url):
     gw = FakeGateway()
-    client = TestClient(create_app(str(tmp_path / "t.db"), gw))
+    client = TestClient(create_app(pg_url, gw))
     a = make_recipe(client, "Tzatziki", 4, [kifli_ing("Greek yoghurt", 200, "g", YOGHURT)])
     gw.catalog[YOGHURT.product_id] = product(YOGHURT.product_id, YOGHURT.name, 600, "400 g", (400, "g"),
                                              in_stock=False)
@@ -84,9 +84,9 @@ def test_cart_empty_plan_400(client):
     assert r.json()["detail"] == "nothing_to_order"
 
 
-def test_cart_not_connected_409(tmp_path):
+def test_cart_not_connected_409(pg_url):
     gw = FakeGateway(connected=False)
-    client = TestClient(create_app(str(tmp_path / "t.db"), gw))
+    client = TestClient(create_app(pg_url, gw))
     a = make_recipe(client, "Tzatziki", 4, [kifli_ing("Greek yoghurt", 200, "g", YOGHURT)])
     r = client.post("/api/shopping/cart", json={"selections": [{"recipe_id": a, "servings": 4}]})
     assert r.status_code == 409
@@ -94,9 +94,9 @@ def test_cart_not_connected_409(tmp_path):
     assert gw.cart_calls == []
 
 
-def test_kifli_status(client, tmp_path):
+def test_kifli_status(client, pg_url):
     assert client.get("/api/kifli/status").json() == {"connected": True}
-    off = TestClient(create_app(str(tmp_path / "o.db"), FakeGateway(connected=False)))
+    off = TestClient(create_app(pg_url, FakeGateway(connected=False)))
     assert off.get("/api/kifli/status").json() == {"connected": False}
 
 
@@ -112,8 +112,8 @@ def test_kifli_search_requires_q(client):
     assert client.get("/api/kifli/search", params={"q": ""}).status_code == 422
 
 
-def test_kifli_search_not_connected(tmp_path):
-    off = TestClient(create_app(str(tmp_path / "o.db"), FakeGateway(connected=False)))
+def test_kifli_search_not_connected(pg_url):
+    off = TestClient(create_app(pg_url, FakeGateway(connected=False)))
     r = off.get("/api/kifli/search", params={"q": "joghurt"})
     assert r.status_code == 409
     assert r.json()["detail"] == "kifli_not_connected"

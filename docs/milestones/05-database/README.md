@@ -20,7 +20,7 @@ Depends on: none.
 
 ## 2. The app on Postgres
 
-Status: todo
+Status: done
 
 All app data is read from and written to the database named by `DATABASE_URL`, and SQLite storage, its `CREATE TABLE` script, its column checks and `KIFLI_APP_DB` are removed.
 

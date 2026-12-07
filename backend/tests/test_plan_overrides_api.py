@@ -3,8 +3,6 @@
 See docs/milestones/02-dishes-and-ingredients/02-ingredient-override-in-the-plan-api.md.
 """
 
-import sqlite3
-
 import pytest
 from fastapi.testclient import TestClient
 
@@ -14,13 +12,13 @@ from tests.fakes import EGGS, FLOUR, YOGHURT, FakeGateway
 DAY = "2026-12-07"
 
 
-def new_client(db_path) -> TestClient:
-    return TestClient(create_app(str(db_path), FakeGateway()))
+def new_client(db_url) -> TestClient:
+    return TestClient(create_app(db_url, FakeGateway()))
 
 
 @pytest.fixture
-def db(tmp_path):
-    return tmp_path / "overrides.db"
+def db(pg_url):
+    return pg_url
 
 
 @pytest.fixture
@@ -269,71 +267,3 @@ def test_leftovers_entry_with_null_ingredients_accepted(client):
     r = put_slot(client, {"entries": [{"leftover": True, "dish": tzatziki, "ingredients": None}]})
     assert r.status_code == 200
     assert get_range(client) == [slot([leftover(tzatziki)])]
-
-
-# --- Databases from before this feature -----------------------------------------------------
-
-# The milestone 1 schema of the tables involved, before plan entries could carry ingredients.
-OLD_SCHEMA = """
-CREATE TABLE recipes (
-    id INTEGER PRIMARY KEY,
-    title TEXT NOT NULL,
-    servings INTEGER NOT NULL,
-    steps_json TEXT NOT NULL,
-    notes TEXT NOT NULL,
-    updated_at TEXT NOT NULL,
-    side TEXT NOT NULL DEFAULT 'none'
-);
-CREATE TABLE plan_slots (
-    date TEXT NOT NULL,
-    meal_id TEXT NOT NULL,
-    not_cooking INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY (date, meal_id)
-);
-CREATE TABLE plan_entries (
-    id INTEGER PRIMARY KEY,
-    date TEXT NOT NULL,
-    meal_id TEXT NOT NULL,
-    position INTEGER NOT NULL,
-    leftover INTEGER NOT NULL,
-    recipe_id INTEGER REFERENCES recipes(id) ON DELETE CASCADE,
-    servings INTEGER,
-    cook TEXT,
-    FOREIGN KEY (date, meal_id) REFERENCES plan_slots(date, meal_id) ON DELETE CASCADE
-);
-"""
-
-
-@pytest.fixture
-def old_db(tmp_path):
-    path = tmp_path / "old.db"
-    conn = sqlite3.connect(path)
-    conn.executescript(OLD_SCHEMA)
-    conn.execute(
-        "INSERT INTO recipes (id, title, servings, steps_json, notes, updated_at, side)"
-        " VALUES (1, 'Gulyás', 4, '[]', '', '2026-11-01T10:00:00Z', 'none')")
-    conn.execute("INSERT INTO plan_slots (date, meal_id, not_cooking) VALUES (?, 'ebed', 0)", (DAY,))
-    conn.executemany(
-        "INSERT INTO plan_entries (date, meal_id, position, leftover, recipe_id, servings, cook)"
-        " VALUES (?, 'ebed', ?, ?, ?, ?, NULL)",
-        [(DAY, 0, 0, 1, 6), (DAY, 1, 1, None, None)])
-    conn.commit()
-    conn.close()
-    return path
-
-
-def test_old_entries_read_back_with_null_ingredients(old_db):
-    client = new_client(old_db)
-    assert get_range(client) == [slot([placement(1, servings=6), leftover()])]
-
-
-def test_old_database_accepts_overrides(old_db):
-    client = new_client(old_db)
-    r = put_slot(client, {"entries": [{"dish": 1, "ingredients": OVERRIDE}]}, day="2026-12-08")
-    assert r.status_code == 200
-    expected = [
-        slot([placement(1, servings=6), leftover()]),
-        slot([placement(1, ingredients=OVERRIDE)], day="2026-12-08"),
-    ]
-    assert get_range(client) == expected
-    assert get_range(new_client(old_db)) == expected

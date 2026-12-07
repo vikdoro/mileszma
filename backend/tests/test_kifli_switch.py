@@ -17,13 +17,13 @@ def kifli_ing(name, amount, unit, prod):
 
 
 @pytest.fixture
-def off(tmp_path):
-    return TestClient(create_app(str(tmp_path / "off.db"), None))
+def off(pg_url):
+    return TestClient(create_app(pg_url, None))
 
 
 @pytest.fixture
-def on(tmp_path):
-    return TestClient(create_app(str(tmp_path / "on.db"), FakeGateway()))
+def on(pg_url):
+    return TestClient(create_app(pg_url, FakeGateway()))
 
 
 # --- Reading the variable -------------------------------------------------------------------
@@ -57,8 +57,8 @@ def test_config_on(on):
     assert r.json() == {"kifli_enabled": True}
 
 
-def test_config_on_even_when_not_connected(tmp_path):
-    client = TestClient(create_app(str(tmp_path / "nc.db"), FakeGateway(connected=False)))
+def test_config_on_even_when_not_connected(pg_url):
+    client = TestClient(create_app(pg_url, FakeGateway(connected=False)))
     assert client.get("/api/config").json() == {"kifli_enabled": True}
 
 
@@ -104,8 +104,8 @@ def test_linked_ingredient_saves_and_reads_back_when_off(off):
     assert r.json()["ingredients"][0]["kifli_product"] == YOGHURT.model_dump()
 
 
-def test_link_kept_across_off_then_on(tmp_path):
-    db = str(tmp_path / "shared.db")
+def test_link_kept_across_off_then_on(pg_url):
+    db = pg_url
     off = TestClient(create_app(db, None))
     rid = off.post("/api/recipes", json={"title": "Rántotta", "servings": 2, "ingredients": [
         kifli_ing("Tojás", 4, "pcs", EGGS)]}).json()["id"]
@@ -149,8 +149,8 @@ def test_range_plan_bad_range_still_422_when_off(off):
     assert r.status_code == 422
 
 
-def test_ordered_marker_kept_when_slot_saved_off(tmp_path):
-    db = str(tmp_path / "ordered.db")
+def test_ordered_marker_kept_when_slot_saved_off(pg_url):
+    db = pg_url
     gw = FakeGateway()
     on = TestClient(create_app(db, gw))
     rid = on.post("/api/recipes", json={"title": "Tzatziki", "servings": 4, "ingredients": [
@@ -178,11 +178,11 @@ class _GatewaySpy:
 
 
 @pytest.fixture
-def spy(monkeypatch, tmp_path):
+def spy(monkeypatch, tmp_path, pg_url):
     _GatewaySpy.created = []
     monkeypatch.setattr(mcp_gateway, "McpKifliGateway", _GatewaySpy)
     monkeypatch.setattr(main, "DATA_DIR", tmp_path)
-    monkeypatch.setenv("KIFLI_APP_DB", str(tmp_path / "app.db"))
+    monkeypatch.setenv("DATABASE_URL", pg_url)
     return _GatewaySpy
 
 

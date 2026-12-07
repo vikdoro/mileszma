@@ -7,7 +7,7 @@ The UI is Hungarian only. The app is single-user and runs on localhost; the only
 ## Stack
 
 - `backend/`: FastAPI, managed with [uv](https://docs.astral.sh/uv/). It talks to Kifli through its MCP server.
-- Storage: the app uses SQLite today. A local [Supabase](https://supabase.com/docs/guides/local-development) Postgres is set up next to it, and milestone 5 moves the app onto it.
+- Storage: the app stores its data in Postgres, run in development by a local [Supabase](https://supabase.com/docs/guides/local-development).
 - `frontend/`: Vite, React, TypeScript and Tailwind. The browser never talks to Kifli directly.
 - `prototypes/meal-plan/`: a static HTML prototype of the planner, kept as the UI reference.
 
@@ -16,6 +16,9 @@ The UI is Hungarian only. The app is single-user and runs on localhost; the only
 Requirements: Node 22, uv (Python 3.12 or newer), Docker (OrbStack or Docker Desktop) and the Supabase CLI 3.5 or newer (`brew install supabase/tap/supabase`).
 
 ```sh
+# database, from the repo root (see Database below)
+supabase start
+
 # backend, on :8000
 cd backend
 uv sync
@@ -41,7 +44,7 @@ Environment variables (all optional):
 | Variable | Default | Purpose |
 |---|---|---|
 | `KIFLI_ENABLED` | off (unset); on with `1` or `true`, any case | Turns the Kifli integration on: product links, shopping and the cart |
-| `KIFLI_APP_DB` | `backend/data/app.db` | SQLite database path |
+| `DATABASE_URL` | `postgresql://postgres:postgres@127.0.0.1:54322/postgres` | Postgres database the app reads and writes; must be migrated |
 | `FRONTEND_URL` | `http://localhost:5173` | Where the Kifli OAuth callback redirects |
 | `KIFLI_API_PROXY` | `http://localhost:8000` | Backend the Vite dev server proxies `/api` to |
 
@@ -49,16 +52,18 @@ Environment variables (all optional):
 
 ### Database
 
-A local Postgres run by the Supabase CLI, used as plain Postgres. The app doesn't read it yet. From the repo root:
+A local Postgres run by the Supabase CLI, used as plain Postgres. The app keeps all its data in it. From the repo root:
 
 ```sh
 supabase start          # start it; a new database gets all migrations
 supabase migration up   # apply new migrations after pulling
-supabase db reset       # rebuild it from the migrations (deletes its data)
+supabase db reset       # rebuild it from the migrations (deletes the app's data)
 supabase stop           # stop it
 ```
 
 Connection URL: `postgresql://postgres:postgres@127.0.0.1:54322/postgres`. The migrations in `supabase/migrations/` are the only way the schema changes. Every table has row level security on and no policies, so Supabase's own API can read nothing.
+
+The old `backend/data/app.db` is no longer read; a later feature imports it.
 
 ## Tests
 

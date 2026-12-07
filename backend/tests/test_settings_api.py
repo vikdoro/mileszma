@@ -1,13 +1,13 @@
 """Meals and team settings API. See docs/milestones/01-meal-planner/01-meals-and-team-settings-api.md."""
 
 import re
-import sqlite3
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
 from tests.fakes import FakeGateway
+from tests.postgres import query
 
 DEFAULT_MEALS = [
     {"id": "reggeli", "name": "Reggeli"},
@@ -19,8 +19,8 @@ DEFAULT_MEALS = [
 DEFAULT_TEAM = [{"id": "me", "name": "Én"}]
 
 
-def new_client(db_path) -> TestClient:
-    return TestClient(create_app(str(db_path), FakeGateway()))
+def new_client(db_url) -> TestClient:
+    return TestClient(create_app(db_url, FakeGateway()))
 
 
 # --- Defaults -------------------------------------------------------------------------------
@@ -35,26 +35,18 @@ def test_fresh_database_defaults(client):
     assert r.json() == DEFAULT_TEAM
 
 
-def test_existing_recipes_database_gets_defaults_and_keeps_recipes(tmp_path):
-    db = tmp_path / "old.db"
-    conn = sqlite3.connect(db)
-    conn.executescript("""
-        CREATE TABLE recipes (id INTEGER PRIMARY KEY, title TEXT NOT NULL, servings INTEGER NOT NULL,
-            steps_json TEXT NOT NULL, notes TEXT NOT NULL, updated_at TEXT NOT NULL);
-        CREATE TABLE ingredients (id INTEGER PRIMARY KEY,
-            recipe_id INTEGER NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
-            position INTEGER NOT NULL, name TEXT NOT NULL, amount REAL, unit TEXT,
-            source TEXT NOT NULL, kifli_product_json TEXT);
-        INSERT INTO recipes VALUES (1, 'Gulyás', 4, '[]', '', '2026-12-01T10:00:00Z');
-    """)
-    conn.commit()
-    conn.close()
+def test_database_with_dishes_but_no_settings_gets_defaults_and_keeps_dishes(pg_url):
+    (rid,), = query(
+        pg_url,
+        "INSERT INTO recipes (title, servings, steps_json, notes, updated_at)"
+        " VALUES ('Gulyás', 4, '[]', '', '2026-12-01T10:00:00Z') RETURNING id")
 
-    client = new_client(db)
+    client = new_client(pg_url)
     assert client.get("/api/settings/meals").json() == DEFAULT_MEALS
     assert client.get("/api/settings/team").json() == DEFAULT_TEAM
-    recipe = client.get("/api/recipes/1").json()
+    recipe = client.get(f"/api/recipes/{rid}").json()
     assert recipe["title"] == "Gulyás"
+    assert recipe["updated_at"] == "2026-12-01T10:00:00Z"
 
 
 # --- Meals ----------------------------------------------------------------------------------
@@ -137,8 +129,8 @@ def test_ids_are_per_list(client):
 # --- Persistence ----------------------------------------------------------------------------
 
 
-def test_changes_survive_restart(tmp_path):
-    db = tmp_path / "app.db"
+def test_changes_survive_restart(pg_url):
+    db = pg_url
     first = new_client(db)
     meals = first.put("/api/settings/meals", json=[
         {"id": "uzsonna", "name": "Uzsi"}, {"name": "Éjféli nasi"}, {"id": "reggeli", "name": "Reggeli"}]).json()
@@ -149,8 +141,8 @@ def test_changes_survive_restart(tmp_path):
     assert second.get("/api/settings/team").json() == team
 
 
-def test_defaults_not_readded_after_restart(tmp_path):
-    db = tmp_path / "app.db"
+def test_defaults_not_readded_after_restart(pg_url):
+    db = pg_url
     new_client(db).put("/api/settings/meals", json=[{"id": "ebed", "name": "Ebéd"}])
     assert new_client(db).get("/api/settings/meals").json() == [{"id": "ebed", "name": "Ebéd"}]
 

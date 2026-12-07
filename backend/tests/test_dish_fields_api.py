@@ -1,7 +1,5 @@
 """Dish fields: meals it suits and side. See docs/milestones/01-meal-planner/02-dish-fields-meals-and-side.md."""
 
-import sqlite3
-
 import pytest
 from fastapi.testclient import TestClient
 
@@ -9,77 +7,14 @@ from app.main import create_app
 from tests.fakes import FakeGateway
 
 
-def new_client(db_path) -> TestClient:
-    return TestClient(create_app(str(db_path), FakeGateway()))
+def new_client(db_url) -> TestClient:
+    return TestClient(create_app(db_url, FakeGateway()))
 
 
 def dish(**over):
     body = {"title": "Paprikás csirke", "servings": 4}
     body.update(over)
     return body
-
-
-# --- Migration ------------------------------------------------------------------------------
-
-OLD_SCHEMA = """
-    CREATE TABLE recipes (id INTEGER PRIMARY KEY, title TEXT NOT NULL, servings INTEGER NOT NULL,
-        steps_json TEXT NOT NULL, notes TEXT NOT NULL, updated_at TEXT NOT NULL);
-    CREATE TABLE ingredients (id INTEGER PRIMARY KEY,
-        recipe_id INTEGER NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
-        position INTEGER NOT NULL, name TEXT NOT NULL, amount REAL, unit TEXT,
-        source TEXT NOT NULL, kifli_product_json TEXT);
-    CREATE TABLE meals (id TEXT PRIMARY KEY, position INTEGER NOT NULL, name TEXT NOT NULL);
-    CREATE TABLE team (id TEXT PRIMARY KEY, position INTEGER NOT NULL, name TEXT NOT NULL);
-    INSERT INTO meals VALUES ('reggeli', 0, 'Reggeli'), ('ebed', 1, 'Ebéd'), ('vacsora', 2, 'Vacsora');
-    INSERT INTO team VALUES ('me', 0, 'Én');
-    INSERT INTO recipes VALUES (1, 'Gulyás', 4, '["Főzd meg"]', 'Csípős', '2026-12-01T10:00:00Z');
-    INSERT INTO recipes VALUES (2, 'Rizs', 2, '[]', '', '2026-12-02T10:00:00Z');
-    INSERT INTO ingredients VALUES (1, 1, 0, 'Marhahús', 500, 'g', 'home', NULL);
-"""
-
-
-@pytest.mark.parametrize("with_settings_tables", [True, False])
-def test_existing_database_migrates_recipes_to_dishes(tmp_path, with_settings_tables):
-    db = tmp_path / "old.db"
-    script = OLD_SCHEMA
-    if not with_settings_tables:
-        script = "\n".join(line for line in OLD_SCHEMA.splitlines()
-                           if "meals" not in line and "team" not in line)
-    conn = sqlite3.connect(db)
-    conn.executescript(script)
-    conn.commit()
-    conn.close()
-
-    client = new_client(db)
-    gulyas = client.get("/api/recipes/1").json()
-    assert gulyas["title"] == "Gulyás"
-    assert gulyas["servings"] == 4
-    assert gulyas["steps"] == ["Főzd meg"]
-    assert gulyas["notes"] == "Csípős"
-    assert gulyas["updated_at"] == "2026-12-01T10:00:00Z"
-    assert [i["name"] for i in gulyas["ingredients"]] == ["Marhahús"]
-    assert gulyas["meals"] == []
-    assert gulyas["side"] == "none"
-    rizs = client.get("/api/recipes/2").json()
-    assert rizs["meals"] == [] and rizs["side"] == "none"
-    rows = client.get("/api/recipes").json()
-    assert [(r["title"], r["meals"], r["side"]) for r in rows] == [("Gulyás", [], "none"), ("Rizs", [], "none")]
-
-
-def test_migration_runs_once_and_keeps_new_values(tmp_path):
-    db = tmp_path / "old.db"
-    conn = sqlite3.connect(db)
-    conn.executescript(OLD_SCHEMA)
-    conn.commit()
-    conn.close()
-
-    client = new_client(db)
-    r = client.put("/api/recipes/1", json=dish(title="Gulyás", meals=["ebed"], side="needs_side"))
-    assert r.status_code == 200
-    again = new_client(db)
-    got = again.get("/api/recipes/1").json()
-    assert got["meals"] == ["ebed"]
-    assert got["side"] == "needs_side"
 
 
 # --- Create and update ----------------------------------------------------------------------
@@ -148,8 +83,8 @@ def test_meals_accept_a_newly_added_meal(client):
     assert r.json()["meals"] == [new_id]
 
 
-def test_meals_and_side_survive_restart(tmp_path):
-    db = tmp_path / "dish.db"
+def test_meals_and_side_survive_restart(pg_url):
+    db = pg_url
     rid = new_client(db).post("/api/recipes", json=dish(meals=["ebed"], side="is_side")).json()["id"]
     got = new_client(db).get(f"/api/recipes/{rid}").json()
     assert got["meals"] == ["ebed"]

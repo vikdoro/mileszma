@@ -19,8 +19,8 @@ def gateway():
 
 
 @pytest.fixture
-def client(tmp_path, gateway):
-    return TestClient(create_app(str(tmp_path / "range.db"), gateway))
+def client(pg_url, gateway):
+    return TestClient(create_app(pg_url, gateway))
 
 
 # --- Helpers --------------------------------------------------------------------------------
@@ -217,10 +217,10 @@ def test_pack_overrides_applied(client, tzatziki):
     assert y["cost"] == pytest.approx(3 * YOGHURT.price)
 
 
-def test_refresh_uses_fresh_prices_for_dish_and_override(tmp_path):
+def test_refresh_uses_fresh_prices_for_dish_and_override(pg_url):
     fresh_yoghurt = product(YOGHURT.product_id, YOGHURT.name, 999, "400 g", (400, "g"), in_stock=False)
     fresh_flour = product(FLOUR.product_id, FLOUR.name, 111, "1 kg", (1000, "g"))
-    client = TestClient(create_app(str(tmp_path / "r.db"), FakeGateway(catalog=[fresh_yoghurt, EGGS, fresh_flour])))
+    client = TestClient(create_app(pg_url, FakeGateway(catalog=[fresh_yoghurt, EGGS, fresh_flour])))
     dish = make_dish(client, "Tzatziki", 4, [kifli("Joghurt", YOGHURT, 200, "g")])
     put_slot(client, D1, "ebed", placement(dish))
     put_slot(client, D2, "ebed", placement(dish, ingredients=[kifli("Liszt", FLOUR, 500, "g")]))
@@ -235,8 +235,8 @@ def test_refresh_uses_fresh_prices_for_dish_and_override(tmp_path):
     assert line(fresh, FLOUR)["price"] == pytest.approx(111)
 
 
-def test_empty_range_needs_no_kifli(tmp_path):
-    client = TestClient(create_app(str(tmp_path / "e.db"), FakeGateway(connected=False)))
+def test_empty_range_needs_no_kifli(pg_url):
+    client = TestClient(create_app(pg_url, FakeGateway(connected=False)))
     assert range_plan(client, refresh=True) == EMPTY
 
 

@@ -19,6 +19,8 @@ from app.models import (
 from app.planner import plan_shopping, selections_from_slots
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+# The local database started by `supabase start`.
+DEFAULT_DATABASE_URL = "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
 FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:5173")
 
 logger = logging.getLogger(__name__)
@@ -50,11 +52,11 @@ class RangeCartResult(BaseModel):
     marked_ordered: list[SkippedPlacement]
 
 
-def create_app(db_path: str, gateway: KifliGateway | None, today: Callable[[], date] = date.today) -> FastAPI:
+def create_app(database_url: str, gateway: KifliGateway | None, today: Callable[[], date] = date.today) -> FastAPI:
     """A `gateway` of None means Kifli is off: the Kifli and cart routes are not registered."""
-    repo = RecipeRepo(db_path)
-    settings = SettingsRepo(db_path)
-    plan_repo = PlanRepo(db_path)
+    repo = RecipeRepo(database_url)
+    settings = SettingsRepo(database_url)
+    plan_repo = PlanRepo(database_url)
     app = FastAPI(title="Kifli recipes")
     cart_lock = asyncio.Lock()  # serialises range-cart calls (double submit)
 
@@ -332,13 +334,13 @@ def _with_fresh_prices(recipe: Recipe, fresh: dict[int, KifliProduct]) -> Recipe
 
 
 def _default_app() -> FastAPI:
-    db_path = os.environ.get("KIFLI_APP_DB", str(DATA_DIR / "app.db"))
+    database_url = os.environ.get("DATABASE_URL", DEFAULT_DATABASE_URL)
     gateway = None
     if kifli_enabled(os.environ):
         from app.kifli.mcp_gateway import McpKifliGateway
 
         gateway = McpKifliGateway(str(DATA_DIR / "kifli_auth.json"))
-    return create_app(db_path, gateway)
+    return create_app(database_url, gateway)
 
 
 app = _default_app()

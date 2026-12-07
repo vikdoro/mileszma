@@ -188,9 +188,9 @@ def test_api_override_unknown_recipe_404(client):
     assert r.status_code == 404
 
 
-def test_api_refresh_applies_to_override_products(tmp_path):
+def test_api_refresh_applies_to_override_products(pg_url):
     gw = FakeGateway()
-    client = TestClient(create_app(str(tmp_path / "t.db"), gw))
+    client = TestClient(create_app(pg_url, gw))
     a = make_recipe(client, "Tzatziki", 4, [kifli_json("Greek yoghurt", 200, "g", YOGHURT)])
     gw.catalog[EGGS.product_id] = product(EGGS.product_id, EGGS.name, 1500, "10 db", (10, "pcs"), in_stock=False)
     body = {"selections": [{"recipe_id": a, "servings": 4, "ingredients": [kifli_json("Eggs", 3, "pcs", EGGS)]}]}

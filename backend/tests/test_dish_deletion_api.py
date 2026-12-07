@@ -3,8 +3,6 @@
 See docs/milestones/02-dishes-and-ingredients/03-deleting-a-dish-used-in-the-plan.md.
 """
 
-import json
-import sqlite3
 from datetime import date
 
 import pytest
@@ -12,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from app.main import create_app
 from tests.fakes import FakeGateway
+from tests.postgres import query
 
 TODAY = date(2026, 12, 10)
 TODAY_S = "2026-12-10"
@@ -22,13 +21,13 @@ PAST = "2026-12-01"
 OVERRIDE = [{"name": "Hagyma", "amount": 2, "unit": "pcs", "source": "home", "kifli_product": None}]
 
 
-def new_client(db_path) -> TestClient:
-    return TestClient(create_app(str(db_path), FakeGateway(), today=lambda: TODAY))
+def new_client(db_url) -> TestClient:
+    return TestClient(create_app(db_url, FakeGateway(), today=lambda: TODAY))
 
 
 @pytest.fixture
-def db(tmp_path):
-    return tmp_path / "dish-deletion.db"
+def db(pg_url):
+    return pg_url
 
 
 @pytest.fixture
@@ -70,25 +69,20 @@ def slot(entries, day, meal="ebed", not_cooking=False):
     return {"date": day, "meal": meal, "not_cooking": not_cooking, "entries": entries}
 
 
-def sql(db, query, params=()):
-    conn = sqlite3.connect(db)
-    try:
-        with conn:
-            return conn.execute(query, params).fetchall()
-    finally:
-        conn.close()
+def sql(db, statement, params=()):
+    return query(db, statement, params)
 
 
 def history(db):
-    rows = sql(db, "SELECT date, meal_name, not_cooking, entries_json FROM plan_history ORDER BY date, id")
-    return [(d, name, nc, json.loads(entries)) for d, name, nc, entries in rows]
+    rows = sql(db, "SELECT date::text, meal_name, not_cooking, entries_json FROM plan_history ORDER BY date, id")
+    return [(d, name, nc, entries) for d, name, nc, entries in rows]
 
 
 def raw_slot_in_hidden_meal(db, day, dish_id, leftover_entry=False):
     """A slot row whose meal is not in the setting (left behind by a removal made before M1 feature 4)."""
-    sql(db, "INSERT INTO plan_slots (date, meal_id, not_cooking) VALUES (?, 'brunch', 0)", (day,))
-    sql(db, "INSERT INTO plan_entries (date, meal_id, position, leftover, recipe_id) VALUES (?, 'brunch', 0, ?, ?)",
-        (day, int(leftover_entry), dish_id))
+    sql(db, "INSERT INTO plan_slots (date, meal_id, not_cooking) VALUES (%s, 'brunch', false)", (day,))
+    sql(db, "INSERT INTO plan_entries (date, meal_id, position, leftover, recipe_id) VALUES (%s, 'brunch', 0, %s, %s)",
+        (day, leftover_entry, dish_id))
 
 
 def snapshot(client, db):
@@ -241,11 +235,11 @@ def test_past_only_dish_deleted_history_written_and_plan_cleaned(client, db):
     # The dish is gone, and nothing in the database points at it or is left empty.
     assert client.get(f"/api/recipes/{gulyas}").status_code == 404
     assert [d["title"] for d in client.get("/api/recipes").json()] == ["Saláta"]
-    assert sql(db, "SELECT COUNT(*) FROM plan_entries WHERE recipe_id = ?", (gulyas,)) == [(0,)]
-    assert sql(db, "SELECT COUNT(*) FROM plan_slots WHERE date = ? AND meal_id = 'ebed'", (YESTERDAY,)) == [(0,)]
+    assert sql(db, "SELECT COUNT(*) FROM plan_entries WHERE recipe_id = %s", (gulyas,)) == [(0,)]
+    assert sql(db, "SELECT COUNT(*) FROM plan_slots WHERE date = %s AND meal_id = 'ebed'", (YESTERDAY,)) == [(0,)]
     assert sql(
         db,
-        "SELECT COUNT(*) FROM plan_slots s WHERE s.not_cooking = 0 AND NOT EXISTS"
+        "SELECT COUNT(*) FROM plan_slots s WHERE NOT s.not_cooking AND NOT EXISTS"
         " (SELECT 1 FROM plan_entries e WHERE e.date = s.date AND e.meal_id = s.meal_id)",
     ) == [(0,)]
 

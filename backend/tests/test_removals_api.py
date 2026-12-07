@@ -3,8 +3,6 @@
 See docs/milestones/01-meal-planner/04-removing-meals-and-team-members-safely.md.
 """
 
-import json
-import sqlite3
 from datetime import date
 
 import pytest
@@ -12,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from app.main import create_app
 from tests.fakes import FakeGateway
+from tests.postgres import query
 
 TODAY = date(2026, 12, 10)
 TODAY_S = "2026-12-10"
@@ -22,13 +21,13 @@ PAST = "2026-12-01"
 MEAL_IDS = ["reggeli", "tizorai", "ebed", "uzsonna", "vacsora"]
 
 
-def new_client(db_path) -> TestClient:
-    return TestClient(create_app(str(db_path), FakeGateway(), today=lambda: TODAY))
+def new_client(db_url) -> TestClient:
+    return TestClient(create_app(db_url, FakeGateway(), today=lambda: TODAY))
 
 
 @pytest.fixture
-def db(tmp_path):
-    return tmp_path / "removals.db"
+def db(pg_url):
+    return pg_url
 
 
 @pytest.fixture
@@ -73,14 +72,7 @@ def meals_without(client, *ids):
 
 
 def history(db):
-    conn = sqlite3.connect(db)
-    try:
-        rows = conn.execute(
-            "SELECT date, meal_name, not_cooking, entries_json FROM plan_history ORDER BY date, id"
-        ).fetchall()
-    finally:
-        conn.close()
-    return [(d, name, nc, json.loads(entries)) for d, name, nc, entries in rows]
+    return query(db, "SELECT date::text, meal_name, not_cooking, entries_json FROM plan_history ORDER BY date, id")
 
 
 def snapshot(client, db):
@@ -154,13 +146,8 @@ def test_several_blocked_meals_in_setting_order_with_stored_names(client, db):
 
 def test_empty_slot_row_does_not_block(client, db):
     # Deleting a dish now removes the slots it empties (M2 feature 3), so an empty row is made directly.
-    conn = sqlite3.connect(db)
-    try:
-        with conn:
-            conn.execute("INSERT INTO plan_slots (date, meal_id, not_cooking) VALUES (?, 'ebed', 0)", (LATER,))
-            conn.execute("INSERT INTO plan_slots (date, meal_id, not_cooking) VALUES (?, 'ebed', 0)", (PAST,))
-    finally:
-        conn.close()
+    query(db, "INSERT INTO plan_slots (date, meal_id, not_cooking) VALUES (%s, 'ebed', false)", (LATER,))
+    query(db, "INSERT INTO plan_slots (date, meal_id, not_cooking) VALUES (%s, 'ebed', false)", (PAST,))
 
     r = client.put("/api/settings/meals", json=meals_without(client, "ebed"))
     assert r.status_code == 200
@@ -208,12 +195,8 @@ def test_past_only_meal_removed_and_history_written(client, db):
     assert [(s["date"], s["meal"]) for s in get_range(new_client(db))] == remaining
 
     # The removed meal's slot rows are gone from the database, not just hidden.
-    conn = sqlite3.connect(db)
-    try:
-        assert conn.execute("SELECT COUNT(*) FROM plan_slots WHERE meal_id = 'ebed'").fetchone()[0] == 0
-        assert conn.execute("SELECT COUNT(*) FROM plan_entries WHERE meal_id = 'ebed'").fetchone()[0] == 0
-    finally:
-        conn.close()
+    assert query(db, "SELECT COUNT(*) FROM plan_slots WHERE meal_id = 'ebed'") == [(0,)]
+    assert query(db, "SELECT COUNT(*) FROM plan_entries WHERE meal_id = 'ebed'") == [(0,)]
 
     # History is a name-only record: later dish changes don't touch it. (Gulyás is still used on LATER,
     # so Saláta, used only on YESTERDAY, is the one deleted; that adds its own row, M2 feature 3.)
@@ -232,11 +215,9 @@ def test_meal_without_slots_removed_leaves_no_history(client, db):
 
 
 def test_history_table_exists_on_fresh_database(client, db):
-    conn = sqlite3.connect(db)
-    try:
-        cols = [row[1] for row in conn.execute("PRAGMA table_info(plan_history)")]
-    finally:
-        conn.close()
+    cols = [row[0] for row in query(
+        db, "SELECT column_name FROM information_schema.columns"
+            " WHERE table_schema = 'public' AND table_name = 'plan_history' ORDER BY ordinal_position")]
     assert cols == ["id", "date", "meal_name", "not_cooking", "entries_json"]
 
 
@@ -328,11 +309,7 @@ def test_past_only_cook_removed_and_placements_fall_back(client, db):
     ]
     assert get_range(client) == expected
     assert get_range(new_client(db)) == expected
-    conn = sqlite3.connect(db)
-    try:
-        assert conn.execute("SELECT COUNT(*) FROM plan_entries WHERE cook = ?", (anna,)).fetchone()[0] == 0
-    finally:
-        conn.close()
+    assert query(db, "SELECT COUNT(*) FROM plan_entries WHERE cook = %s", (anna,)) == [(0,)]
 
 
 def test_removing_main_user_with_default_cook_placements_is_allowed(client):

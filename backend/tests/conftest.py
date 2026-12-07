@@ -12,8 +12,8 @@ def gateway():
 
 
 @pytest.fixture
-def client(tmp_path, gateway):
-    return TestClient(create_app(str(tmp_path / "test.db"), gateway))
+def client(pg_url, gateway):
+    return TestClient(create_app(pg_url, gateway))
 
 
 @pytest.fixture(scope="session")
@@ -32,9 +32,14 @@ def pg_template():
 def _pg_session_db(pg_template):
     name = postgres.new_name("kifli_test")
     postgres.create_database(name, template=pg_template)
+    url = postgres.url_for(name)
     try:
-        yield postgres.url_for(name)
+        yield url
     finally:
+        from app.db import close_pool
+
+        close_pool(url)
+        postgres.close_reset_connection(url)
         postgres.drop_database(name)
 
 
@@ -52,9 +57,13 @@ def pg_url(_pg_session_db):
 @pytest.fixture
 def pg_fresh_url(pg_template):
     """URL of a migrated database of this test's own, dropped afterwards."""
+    from app.db import close_pool
+
     name = postgres.new_name("kifli_test_fresh")
     postgres.create_database(name, template=pg_template)
+    url = postgres.url_for(name)
     try:
-        yield postgres.url_for(name)
+        yield url
     finally:
+        close_pool(url)  # an app made in the test may hold pooled connections to it
         postgres.drop_database(name)

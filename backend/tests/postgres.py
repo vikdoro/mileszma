@@ -71,6 +71,11 @@ def new_name(prefix: str) -> str:
     return f"{prefix}_{uuid.uuid4().hex[:12]}"
 
 
+# One open connection per database for emptying it between tests: opening a connection costs more
+# (about 8 ms, password hashing) than the TRUNCATE itself (about 4 ms).
+_reset_connections: dict[str, object] = {}
+
+
 def empty_public_tables(url: str) -> None:
     """Empty every table in `public` and restart its identities, as if just migrated.
 
@@ -79,11 +84,29 @@ def empty_public_tables(url: str) -> None:
     """
     from psycopg import sql
 
+    conn = _reset_connections.get(url)
+    if conn is None or conn.closed:
+        conn = _reset_connections[url] = connect(url)
+        conn.execute("SET lock_timeout = '5s'")
+    tables = [
+        sql.Identifier("public", row[0])
+        for row in conn.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
+    ]
+    if tables:
+        conn.execute(sql.SQL("TRUNCATE {} RESTART IDENTITY CASCADE").format(sql.SQL(", ").join(tables)))  # nosemgrep
+
+
+def close_reset_connection(url: str) -> None:
+    conn = _reset_connections.pop(url, None)
+    if conn is not None:
+        conn.close()
+
+
+def query(url: str, statement: str, params=()) -> list[tuple]:
+    """Run one statement on the database at `url` in its own committed transaction; the rows, if any.
+
+    For tests that seed or inspect rows directly. Placeholders are psycopg's `%s`.
+    """
     with connect(url) as conn:
-        tables = [
-            sql.Identifier("public", row[0])
-            for row in conn.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
-        ]
-        if tables:
-            conn.execute("SET lock_timeout = '5s'")
-            conn.execute(sql.SQL("TRUNCATE {} RESTART IDENTITY CASCADE").format(sql.SQL(", ").join(tables)))  # nosemgrep
+        cur = conn.execute(statement, params)  # nosemgrep
+        return cur.fetchall() if cur.description is not None else []

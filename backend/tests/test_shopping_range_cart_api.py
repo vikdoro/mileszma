@@ -27,8 +27,8 @@ def gateway():
 
 
 @pytest.fixture
-def db_path(tmp_path):
-    return str(tmp_path / "range-cart.db")
+def db_path(pg_url):
+    return pg_url
 
 
 @pytest.fixture
