@@ -141,3 +141,7 @@ Depends on: 3.
 - **The old hand-picked shopping mode** is replaced by the plan-based page (feature 6).
 - **Past days** may be chosen in the range; the default starts today.
 - **Leftovers from ordered days** stays in `docs/backlog.md`.
+
+## Live check
+
+- **End to end on a phone** (2026-12-07): going from the plan to a filled Kifli cart and a working checkout link was tested by hand against the real Kifli.
