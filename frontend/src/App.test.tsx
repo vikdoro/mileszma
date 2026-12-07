@@ -38,6 +38,8 @@ beforeEach(() => {
       if (url === "/api/recipes/5" && method === "GET") return json(DISH);
       if (url === "/api/recipes/5" && method === "PUT") return json(DISH);
       if (url === "/api/recipes/5" && method === "DELETE") return json(null, 204);
+      if (url === "/api/shopping/range/plan" && method === "POST")
+        return json({ lines: [], home_items: [], total_cost: 0, dishes_without_ingredients: [], skipped_ordered: [] });
       return json({ detail: "not_found" }, 404);
     }),
   );
@@ -71,9 +73,9 @@ describe("app shell", () => {
     expect(etelek).not.toHaveAttribute("aria-current");
   });
 
-  it("has exactly the two navigation links, always rendered (no menu button)", () => {
+  it("has exactly the three navigation links, always rendered (no menu button)", () => {
     renderAt("/");
-    expect(within(nav()).getAllByRole("link").map((a) => a.textContent)).toEqual(["Terv", "Ételek"]);
+    expect(within(nav()).getAllByRole("link").map((a) => a.textContent)).toEqual(["Terv", "Ételek", "Bevásárlás"]);
     expect(within(nav()).queryByRole("button")).toBeNull();
   });
 
@@ -132,13 +134,14 @@ describe("app shell", () => {
     expect(calls).toContainEqual({ method: "DELETE", url: "/api/recipes/5" });
   });
 
-  it("serves the shopping page at /bevasarlas with dish wording", async () => {
-    renderAt("/bevasarlas");
+  // M3 feature 6 (docs/milestones/03-kifli-order/06-shopping-page-for-a-range.md) replaced the hand-picked page.
+  it("serves the range shopping page at /bevasarlas", async () => {
+    renderAt("/bevasarlas?tol=2030-03-08&ig=2030-03-12");
     expect(screen.getByRole("heading", { level: 1, name: "Bevásárlás" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Vissza az ételekhez" })).toHaveAttribute("href", "/etelek");
-    await screen.findByText("Gulyásleves");
-    await userEvent.click(screen.getByRole("button", { name: "Tervezés" }));
-    expect(screen.getByText("Válassz legalább egy ételt.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Vissza a tervhez" })).toHaveAttribute("href", "/?tol=2030-03-08&ig=2030-03-12");
+    expect(await screen.findByText("Ezekre a napokra nincs mit venni.")).toBeInTheDocument();
+    expect(calls).toContainEqual({ method: "POST", url: "/api/shopping/range/plan" });
+    expect(within(nav()).getByRole("link", { name: "Bevásárlás" })).toHaveAttribute("aria-current", "page");
     expect(within(nav()).getByRole("link", { name: "Terv" })).not.toHaveAttribute("aria-current");
     expect(within(nav()).getByRole("link", { name: "Ételek" })).not.toHaveAttribute("aria-current");
   });
@@ -151,7 +154,8 @@ describe("app shell", () => {
   it.each(["/", "/etelek", "/etelek/uj", "/etelek/5", "/bevasarlas"])("shows no 'recept' text at %s", async (path) => {
     renderAt(path);
     // Let the page's data load before reading the text.
-    if (path === "/etelek" || path === "/bevasarlas") await screen.findByText("Gulyásleves");
+    if (path === "/etelek") await screen.findByText("Gulyásleves");
+    if (path === "/bevasarlas") await screen.findByText("Ezekre a napokra nincs mit venni.");
     if (path === "/etelek/5") await screen.findByRole("heading", { level: 1, name: "Étel szerkesztése" });
     expect(document.body.textContent).not.toMatch(/recept/i);
   });

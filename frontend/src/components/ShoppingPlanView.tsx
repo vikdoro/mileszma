@@ -58,6 +58,7 @@ function LineRow({ line, onPacksChange }: { line: ShoppingLine; onPacksChange?: 
           step={1}
           aria-label={`Csomagok száma: ${line.name}`}
           value={line.packs}
+          readOnly={!onPacksChange}
           onChange={(e) => {
             const packs = Number.parseInt(e.target.value, 10);
             if (Number.isFinite(packs) && packs >= 0) onPacksChange?.(line.product_id, packs);

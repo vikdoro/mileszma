@@ -107,7 +107,7 @@ export interface ShoppingLine {
   leftover: number | null;
   cost: number;
   warnings: ShoppingWarning[];
-  uses: { recipe_id: number; recipe_title: string; ingredient_name: string; amount: number; unit: BaseUnit }[];
+  uses: { recipe_id: number; recipe_title: string; ingredient_name: string; amount: number; unit: BaseUnit; date?: string | null }[];
 }
 
 export interface HomeItem {
@@ -127,4 +127,31 @@ export interface CartResult {
   plan: ShoppingPlan;
   added: { product_id: number; packs: number }[];
   checkout_url: string;
+}
+
+// POST /api/shopping/range/plan (docs/milestones/03-kifli-order/06-shopping-page-for-a-range.md).
+export interface RangeShoppingRequest {
+  start: string; // YYYY-MM-DD, inclusive
+  end: string; // YYYY-MM-DD, inclusive
+  pack_overrides: Record<number, number>;
+  include_ordered: boolean;
+  refresh: boolean;
+}
+
+export interface DishWithoutIngredients {
+  dish_id: number;
+  title: string;
+  dates: string[];
+}
+
+export interface SkippedPlacement {
+  dish_id: number;
+  title: string;
+  date: string;
+  meal: string;
+}
+
+export interface RangeShoppingPlan extends ShoppingPlan {
+  dishes_without_ingredients: DishWithoutIngredients[];
+  skipped_ordered: SkippedPlacement[];
 }

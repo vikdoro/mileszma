@@ -101,12 +101,11 @@ These exact strings are pinned by tests. Use them verbatim.
 | anything else | `String(err)` |
 
 The remaining pages aren't pinned by tests, but they must use these strings:
-- **`ShoppingPage`**:
-  - `<h1>` `Bevásárlás`, link `Vissza az ételekhez`, empty state `Még nincs étel.`
-  - servings label `Adag`, with `aria-label` `Adag: <recipe title>`
-  - buttons `Tervezés` and `Hozzáadás a Kifli kosárhoz`
-  - success message `<n> termék a Kifli kosaradba került.`, link `Tovább a Kifli pénztárhoz`
-  - errors `Válassz legalább egy ételt.` and `Az adagszám legalább 1 legyen.`
+- **`ShoppingPage`** (milestone 3 feature 6):
+  - `<h1>` `Bevásárlás`, link `Vissza a tervhez`, date labels `Első nap` / `Utolsó nap`
+  - `Betöltés…`, error `A bevásárlást nem sikerült betölteni.` with `Újrapróbálom`, empty `Ezekre a napokra nincs mit venni.`
+  - ordered note `<n> étel kimaradt, mert már megrendelted.` with `Ezeket is beleszámolom`; once included `A már megrendelt ételek is benne vannak.` with `Megrendeltek kihagyása`
+  - the plan header link `Bevásárlás tervezése` and the nav link `Bevásárlás` open it with the range
 - **Plan dish panel** (`components/plan/DishPanel.tsx`): link `Étel szerkesztése` opens the dish in the editor (milestone 2 feature 9). Button `Hozzávalók ennél az alkalomnál` opens, in the same (wider) sheet, the override editor (milestone 2 feature 10): heading `Hozzávalók ennél az alkalomnál`, hint `Csak erre az alkalomra változik, az étel hozzávalói maradnak.`, `Betöltés…`, `Nincs hozzávaló.`, `A hozzávalókat nem sikerült betölteni.`, the ingredient rows and product search as in `DishEditPage`, `Hozzávaló hozzáadása`, buttons `Mentés ennél az alkalomnál` / `Mégse`; validation messages as in `DishEditPage`; save errors via `errorMessage`. With an override, below that button: `Módosított hozzávalók ennél az alkalomnál.` (or `Módosított hozzávalók ennél az alkalomnál: nincs hozzávaló.` for an empty override) and the button `Eredeti hozzávalók visszaállítása`, which asks `Biztosan visszaállítod? A módosított lista elvész.` with `Igen, visszaállítom` / `Mégse` (milestone 2 feature 11). Saving the override editor without a change sends nothing.
 - **Plan chip marker** (`PlanPage.tsx`, milestone 2 feature 11): a dish chip of a placement with an ingredient override ends with `módosított hozzávalók`, after the servings/cook note `N adag · <cook>` if there is one.
 - **Plan URL** (milestone 2 feature 9): the range is in the query as `?tol=<első nap>&ig=<utolsó nap>`, ISO dates.

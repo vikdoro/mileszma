@@ -1,175 +1,118 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { api, errorMessage } from "../api/client";
-import type { CartResult, RecipeSummary, ShoppingPlan, ShoppingRequest } from "../api/types";
+// Spec: docs/milestones/03-kifli-order/06-shopping-page-for-a-range.md
+import { useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { api } from "../api/client";
+import type { RangeShoppingPlan } from "../api/types";
 import { ShoppingPlanView } from "../components/ShoppingPlanView";
+import { todayIso, withEnd } from "../lib/dates";
+import type { DateRange } from "../lib/dates";
+import { planPath, rangeFromSearch } from "../lib/planLink";
+import { defaultShoppingRange, withFirstDay } from "../lib/shoppingLink";
 
-interface Choice {
-  selected: boolean;
-  servings: string;
-}
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const LOAD_ERROR = "A bevásárlást nem sikerült betölteni.";
 
-// Mirrors the backend planner for a pack override, so editing packs doesn't call Kifli again.
-function applyPacks(plan: ShoppingPlan, productId: number, packs: number): ShoppingPlan {
-  const lines = plan.lines.map((l) => {
-    if (l.product_id !== productId) return l;
-    const leftover = l.pack && l.leftover !== null ? Math.round((packs * l.pack.amount - l.required) * 100) / 100 : null;
-    return { ...l, packs, leftover, cost: Math.round(packs * l.price * 100) / 100 };
-  });
-  return { ...plan, lines, total_cost: Math.round(lines.reduce((sum, l) => sum + l.cost, 0) * 100) / 100 };
-}
+// The latest answer, tagged with the request it belongs to; anything else counts as loading.
+type Loaded = { key: string; plan: RangeShoppingPlan } | { key: string; plan: null };
 
-export function ShoppingPage() {
-  const [recipes, setRecipes] = useState<RecipeSummary[]>([]);
-  const [choices, setChoices] = useState<Record<number, Choice>>({});
-  const [overrides, setOverrides] = useState<Record<number, number>>({});
-  const [plan, setPlan] = useState<ShoppingPlan | null>(null);
-  const [cart, setCart] = useState<CartResult | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+const inputClass = "min-h-10 w-full rounded-md border border-gray-300 bg-white px-2 text-sm text-gray-900";
+const smallButton = "min-h-10 rounded-full border border-gray-300 bg-white px-3.5 text-sm font-medium text-green-700 hover:bg-gray-50";
+
+export function ShoppingPage({ today: todayProp }: { today?: string } = {}) {
+  const today = useMemo(() => todayProp ?? todayIso(), [todayProp]);
+  const [params, setParams] = useSearchParams();
+  const range = useMemo(() => rangeFromSearch(params) ?? defaultShoppingRange(today), [params, today]);
+  const { start, end } = range;
+  const setRange = (r: DateRange) => setParams({ tol: r.start, ig: r.end }, { replace: true });
+
+  // The include choice belongs to the range it was made for, so a date change resets it without a second request.
+  const rangeKey = `${start}|${end}`;
+  const [includedFor, setIncludedFor] = useState<string | null>(null);
+  const includeOrdered = includedFor === rangeKey;
+  const [attempt, setAttempt] = useState(0);
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const requestKey = `${rangeKey}|${includeOrdered}|${attempt}`;
 
   useEffect(() => {
-    api.listRecipes().then(
-      (rs) => {
-        setRecipes(rs);
-        setChoices(Object.fromEntries(rs.map((r) => [r.id, { selected: false, servings: String(r.servings) }])));
-      },
-      (e) => setError(errorMessage(e)),
+    let current = true;
+    api.planRange({ start, end, pack_overrides: {}, include_ordered: includeOrdered, refresh: true }).then(
+      (plan) => current && setLoaded({ key: requestKey, plan }),
+      () => current && setLoaded({ key: requestKey, plan: null }),
     );
-  }, []);
+    return () => {
+      current = false;
+    };
+  }, [start, end, includeOrdered, requestKey]);
 
-  function updateChoice(id: number, change: Partial<Choice>) {
-    setChoices((c) => ({ ...c, [id]: { ...c[id], ...change } }));
-    setPlan(null);
-    setCart(null);
-    setOverrides({});
-  }
-
-  function request(): ShoppingRequest | null {
-    const selections = recipes
-      .filter((r) => choices[r.id]?.selected)
-      .map((r) => ({ recipe_id: r.id, servings: Number.parseInt(choices[r.id].servings, 10) }));
-    if (selections.length === 0) {
-      setError("Válassz legalább egy ételt.");
-      return null;
-    }
-    if (selections.some((s) => !(s.servings >= 1))) {
-      setError("Az adagszám legalább 1 legyen.");
-      return null;
-    }
-    return { selections, pack_overrides: overrides };
-  }
-
-  async function run<T>(fn: () => Promise<T>): Promise<T | undefined> {
-    setBusy(true);
-    setError(null);
-    try {
-      return await fn();
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function planShopping() {
-    const req = request();
-    if (!req) return;
-    setCart(null);
-    const result = await run(() => api.planShopping({ ...req, refresh: true }));
-    if (result) setPlan(result);
-  }
-
-  async function addToCart() {
-    const req = request();
-    if (!req) return;
-    const result = await run(() => api.addToCart(req));
-    if (result) {
-      setCart(result);
-      setPlan(result.plan);
-    }
-  }
-
-  function changePacks(productId: number, packs: number) {
-    setOverrides((o) => ({ ...o, [productId]: packs }));
-    setPlan((p) => (p ? applyPacks(p, productId, packs) : p));
-    setCart(null);
-  }
+  const answer = loaded?.key === requestKey ? loaded : null;
+  const plan = answer?.plan ?? null;
+  const skipped = plan?.skipped_ordered.length ?? 0;
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="mx-auto max-w-3xl space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-bold text-gray-900">Bevásárlás</h1>
-        <Link to="/etelek" className="text-sm text-gray-600 underline">
-          Vissza az ételekhez
+        <Link to={planPath(range)} className="inline-flex min-h-10 items-center text-sm text-gray-600 underline">
+          Vissza a tervhez
         </Link>
       </div>
 
-      {recipes.length === 0 ? (
-        <p className="text-gray-500">Még nincs étel.</p>
-      ) : (
-        <ul className="divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white">
-          {recipes.map((r) => {
-            const choice = choices[r.id];
-            if (!choice) return null;
-            return (
-              <li key={r.id} className="flex items-center justify-between gap-4 px-4 py-3">
-                <label className="flex items-center gap-3">
-                  <input
-                    type="checkbox"
-                    checked={choice.selected}
-                    onChange={(e) => updateChoice(r.id, { selected: e.target.checked })}
-                    className="size-4"
-                  />
-                  <span className="font-medium text-gray-900">{r.title}</span>
-                </label>
-                <label className="flex items-center gap-2 text-sm text-gray-600">
-                  Adag
-                  <input
-                    type="number"
-                    min={1}
-                    aria-label={`Adag: ${r.title}`}
-                    value={choice.servings}
-                    onChange={(e) => updateChoice(r.id, { servings: e.target.value })}
-                    className="w-20 rounded-md border border-gray-300 px-2 py-1 text-right"
-                  />
-                </label>
-              </li>
-            );
-          })}
-        </ul>
+      <div className="grid max-w-md grid-cols-2 gap-3">
+        <label className="block text-sm font-medium text-gray-700">
+          Első nap
+          <input
+            type="date"
+            className={`mt-1 ${inputClass}`}
+            value={start}
+            onChange={(e) => ISO_DATE.test(e.target.value) && setRange(withFirstDay(range, e.target.value))}
+          />
+        </label>
+        <label className="block text-sm font-medium text-gray-700">
+          Utolsó nap
+          <input
+            type="date"
+            className={`mt-1 ${inputClass}`}
+            value={end}
+            min={start}
+            onChange={(e) => ISO_DATE.test(e.target.value) && setRange(withEnd(range, e.target.value))}
+          />
+        </label>
+      </div>
+
+      {plan && includeOrdered && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg bg-green-50 p-3 text-sm text-green-900">
+          <span>A már megrendelt ételek is benne vannak.</span>
+          <button type="button" onClick={() => setIncludedFor(null)} className={smallButton}>
+            Megrendeltek kihagyása
+          </button>
+        </div>
+      )}
+      {plan && !includeOrdered && skipped > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+          <span>{`${skipped} étel kimaradt, mert már megrendelted.`}</span>
+          <button type="button" onClick={() => setIncludedFor(rangeKey)} className={smallButton}>
+            Ezeket is beleszámolom
+          </button>
+        </div>
       )}
 
-      <button
-        type="button"
-        onClick={() => void planShopping()}
-        disabled={busy}
-        className="rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
-      >
-        Tervezés
-      </button>
-
-      {error && <p className="text-sm text-red-600">{error}</p>}
-
-      {plan && (
-        <div className="space-y-6 rounded-lg border border-gray-200 bg-white p-4">
-          <ShoppingPlanView plan={plan} onPacksChange={changePacks} />
-          <button
-            type="button"
-            onClick={() => void addToCart()}
-            disabled={busy}
-            className="rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
-          >
-            Hozzáadás a Kifli kosárhoz
+      {!answer && <p className="text-gray-500">Betöltés…</p>}
+      {answer && !plan && (
+        <div className="space-y-2">
+          <p role="alert" className="text-sm text-red-600">
+            {LOAD_ERROR}
+          </p>
+          <button type="button" onClick={() => setAttempt((n) => n + 1)} className={smallButton}>
+            Újrapróbálom
           </button>
-          {cart && (
-            <div className="rounded-md bg-green-50 p-4 text-sm text-green-900">
-              <p>{cart.added.length} termék a Kifli kosaradba került.</p>
-              <a href={cart.checkout_url} target="_blank" rel="noreferrer" className="font-medium underline">
-                Tovább a Kifli pénztárhoz
-              </a>
-            </div>
-          )}
+        </div>
+      )}
+      {plan && plan.lines.length === 0 && plan.home_items.length === 0 && (
+        <p className="text-gray-500">Ezekre a napokra nincs mit venni.</p>
+      )}
+      {plan && (plan.lines.length > 0 || plan.home_items.length > 0) && (
+        <div className="rounded-lg border border-gray-200 bg-white p-4">
+          <ShoppingPlanView plan={plan} />
         </div>
       )}
     </div>

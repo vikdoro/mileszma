@@ -102,4 +102,13 @@ describe("ShoppingPlanView", () => {
     render(<ShoppingPlanView plan={{ lines: [], home_items: [], total_cost: 0 }} />);
     expect(screen.getByText("Nincs mit rendelni.")).toBeInTheDocument();
   });
+
+  // M3 feature 6: without a handler the packs field must not look editable.
+  it("makes the packs field read-only without onPacksChange, editable with it", () => {
+    const { unmount } = render(<ShoppingPlanView plan={PLAN} />);
+    expect(screen.getByLabelText("Csomagok száma: Tarka görög joghurt")).toHaveAttribute("readonly");
+    unmount();
+    render(<ShoppingPlanView plan={PLAN} onPacksChange={vi.fn()} />);
+    expect(screen.getByLabelText("Csomagok száma: Tarka görög joghurt")).not.toHaveAttribute("readonly");
+  });
 });

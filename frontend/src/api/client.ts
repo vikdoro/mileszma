@@ -1,15 +1,14 @@
 import type {
-  CartResult,
   KifliProduct,
   PlanSlot,
   PlanSlotIn,
+  RangeShoppingPlan,
+  RangeShoppingRequest,
   Recipe,
   RecipeIn,
   RecipeSummary,
   SettingItem,
   SettingItemIn,
-  ShoppingPlan,
-  ShoppingRequest,
 } from "./types";
 
 const BASE = "/api";
@@ -52,8 +51,7 @@ export const api = {
   putSlot: (date: string, meal: string, slot: PlanSlotIn) =>
     request<PlanSlot>("PUT", `/plan/${date}/${encodeURIComponent(meal)}`, slot),
 
-  planShopping: (req: ShoppingRequest) => request<ShoppingPlan>("POST", "/shopping/plan", req),
-  addToCart: (req: ShoppingRequest) => request<CartResult>("POST", "/shopping/cart", req),
+  planRange: (req: RangeShoppingRequest) => request<RangeShoppingPlan>("POST", "/shopping/range/plan", req),
 
   kifliStatus: () => request<{ connected: boolean }>("GET", "/kifli/status"),
   searchKifli: (q: string) => request<KifliProduct[]>("GET", `/kifli/search?q=${encodeURIComponent(q)}`),

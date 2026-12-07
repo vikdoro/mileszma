@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import { DishPanel, LeftoverPanel } from "../components/plan/DishPanel";
 import { DishPicker } from "../components/plan/DishPicker";
@@ -11,6 +11,7 @@ import { PRESETS, dayInfo, defaultRange, fromToday, rangeDays, rangeLength, toda
 import type { DateRange } from "../lib/dates";
 import { removedAny } from "../lib/listDraft";
 import { planPath, rangeFromSearch } from "../lib/planLink";
+import { shoppingPath, shoppingRangeFromPlan } from "../lib/shoppingLink";
 import { isPlanned, planProgress } from "../lib/progress";
 import type { PlanProgress } from "../lib/progress";
 import { leftoversLabel, notCookingLabel, notCookingSlot, placementNote, withCook, withIngredients, withLeftover, withPlacement, withServings, withoutLeftover, withoutPlacement, withoutUnknownCooks } from "../lib/picker";
@@ -441,6 +442,12 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
               {`Csapat (${team.length})`}
             </button>
           )}
+          <Link
+            to={shoppingPath(shoppingRangeFromPlan(range, today))}
+            className="inline-flex min-h-10 items-center rounded-full border border-gray-300 bg-white px-3.5 text-sm font-medium text-green-700 hover:bg-gray-50"
+          >
+            Bevásárlás tervezése
+          </Link>
         </div>
       </div>
       {progress && <ProgressSummary progress={progress} />}

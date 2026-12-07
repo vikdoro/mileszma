@@ -71,7 +71,7 @@ Depends on: 2, 3, 4.
 
 ## 6. Shopping page for a range
 
-Status: todo
+Status: done
 
 Rework the shopping page to start from the plan: choose the days (default today to the end of the visible plan range, from the URL), see how many ordered placements were left out, and get the plan from the new endpoint instead of hand-picked dishes.
 
