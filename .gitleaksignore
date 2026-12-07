@@ -1,0 +1,4 @@
+# False positives: STORE_KEY is the prototype's localStorage key name, not a secret.
+146ff57c054596dde88f76103115392652ae3280:prototypes/meal-plan/index.html:generic-api-key:207
+44add0c9a90d75e22aa00f836262dc423ffc606b:prototypes/meal-plan/index.html:generic-api-key:207
+92d391e3288508251422727d21f9d13744261c65:prototypes/meal-plan/index.html:generic-api-key:207
