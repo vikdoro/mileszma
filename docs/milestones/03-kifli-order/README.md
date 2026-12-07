@@ -84,7 +84,7 @@ Depends on: 2, 4.
 
 ## 7. Review screen
 
-Status: todo
+Status: done
 
 Show the review per product: amount needed, packs, leftover and cost, which dishes and days use it, a pack-count override, the total, warnings, and the list of things expected at home.
 

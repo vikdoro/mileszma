@@ -59,6 +59,13 @@ These exact strings are pinned by tests. Use them verbatim.
 | Home section heading | `Otthon megvan` |
 | Home item without amount | `ízlés szerint` |
 | Total | `Összesen` |
+| Minus / plus button `aria-label` | `Eggyel kevesebb: <product name>` / `Eggyel több: <product name>` (visible `−` / `+`) |
+| After the packs input | `csomag` |
+| Pack count differs from the plan's | `Javasolt: <n> csomag` |
+| Line with 0 packs | `Nem kerül a kosárba.` |
+| Dishes list `aria-label` | `Ételek: <product name>` |
+| Dish row | `<dish>: <date>, <date>` (e.g. `Gulyásleves: dec. 8., dec. 10.`) |
+| Home list `aria-label` | `Otthon megvan` |
 
 `DishesPage` (was `RecipesPage`):
 

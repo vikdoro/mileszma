@@ -197,12 +197,13 @@ describe("ShoppingPage: range", () => {
 });
 
 describe("ShoppingPage: the plan", () => {
-  it("shows the plan with the existing view, packs read-only, and no old hand-picked UI", async () => {
+  // Changed by M3 feature 7 (docs/milestones/03-kifli-order/07-review-screen.md): the packs are editable now.
+  it("shows the plan with editable packs and no old hand-picked UI", async () => {
     renderAt(RANGE_URL);
     expect(await screen.findByText("Tarka görög joghurt")).toBeInTheDocument();
     expect(screen.getByText("Összesen")).toBeInTheDocument();
     expect(screen.getAllByText("1 030 Ft").length).toBeGreaterThan(0);
-    expect(screen.getByLabelText("Csomagok száma: Tarka görög joghurt")).toHaveAttribute("readonly");
+    expect(screen.getByLabelText("Csomagok száma: Tarka görög joghurt")).not.toHaveAttribute("readonly");
     expect(screen.queryByRole("checkbox")).toBeNull();
     expect(screen.queryByRole("button", { name: "Tervezés" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Hozzáadás a Kifli kosárhoz" })).toBeNull();

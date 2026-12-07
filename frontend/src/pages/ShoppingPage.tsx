@@ -1,4 +1,4 @@
-// Spec: docs/milestones/03-kifli-order/06-shopping-page-for-a-range.md
+// Spec: docs/milestones/03-kifli-order/06-shopping-page-for-a-range.md, 07-review-screen.md
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
@@ -7,9 +7,12 @@ import { ShoppingPlanView } from "../components/ShoppingPlanView";
 import { todayIso, withEnd } from "../lib/dates";
 import type { DateRange } from "../lib/dates";
 import { planPath, rangeFromSearch } from "../lib/planLink";
+import { withPackOverride } from "../lib/review";
+import type { PackOverrides } from "../lib/review";
 import { defaultShoppingRange, withFirstDay } from "../lib/shoppingLink";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const NO_OVERRIDES: PackOverrides = {};
 const LOAD_ERROR = "A bevásárlást nem sikerült betölteni.";
 
 // The latest answer, tagged with the request it belongs to; anything else counts as loading.
@@ -44,12 +47,18 @@ export function ShoppingPage({ today: todayProp }: { today?: string } = {}) {
     };
   }, [start, end, includeOrdered, requestKey]);
 
+  // Hand-picked pack counts belong to one plan: another range or include choice starts over (nothing is sent yet).
+  const packKey = `${rangeKey}|${includeOrdered}`;
+  const [packState, setPackState] = useState<{ key: string; overrides: PackOverrides }>({ key: packKey, overrides: {} });
+  if (packState.key !== packKey) setPackState({ key: packKey, overrides: {} });
+  const packOverrides = packState.key === packKey ? packState.overrides : NO_OVERRIDES;
+
   const answer = loaded?.key === requestKey ? loaded : null;
   const plan = answer?.plan ?? null;
   const skipped = plan?.skipped_ordered.length ?? 0;
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5">
+    <div className="mx-auto max-w-5xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-bold text-gray-900">Bevásárlás</h1>
         <Link to={planPath(range)} className="inline-flex min-h-10 items-center text-sm text-gray-600 underline">
@@ -112,7 +121,16 @@ export function ShoppingPage({ today: todayProp }: { today?: string } = {}) {
       )}
       {plan && (plan.lines.length > 0 || plan.home_items.length > 0) && (
         <div className="rounded-lg border border-gray-200 bg-white p-4">
-          <ShoppingPlanView plan={plan} />
+          <ShoppingPlanView
+            plan={plan}
+            packOverrides={packOverrides}
+            onPacksChange={(id, n) =>
+              setPackState((s) => ({
+                key: packKey,
+                overrides: withPackOverride(s.key === packKey ? s.overrides : {}, plan, id, n),
+              }))
+            }
+          />
         </div>
       )}
     </div>
