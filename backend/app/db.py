@@ -432,12 +432,18 @@ def _remove_dish_from_plan(conn: sqlite3.Connection, recipe_id: int, title: str)
 class _OrderedList:
     """One ordered list of {id, name} items stored in its own table."""
 
+    # Table names are interpolated into SQL (they can't be bound as parameters),
+    # so only these fixed names are accepted.
+    TABLES = frozenset({"meals", "team"})
+
     def __init__(self, path: str, table: str, id_prefix: str, defaults: list[SettingItem]):
+        if table not in self.TABLES:
+            raise ValueError(f"unknown table: {table}")
         self.path = path
         self.table = table
         self.id_prefix = id_prefix
         with connect(path) as conn:
-            if conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0:
+            if conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0:  # nosemgrep
                 self._write(conn, defaults)
 
     def list(self) -> list[SettingItem]:
@@ -470,7 +476,7 @@ class _OrderedList:
                         item_id = candidate
                         taken.add(item_id)
                 resolved.append(SettingItem(id=item_id, name=item.name))
-            conn.execute(f"DELETE FROM {self.table}")
+            conn.execute(f"DELETE FROM {self.table}")  # nosemgrep
             self._write(conn, resolved)
             return self._load(conn)
 
@@ -481,7 +487,7 @@ class _OrderedList:
         )
 
     def _load(self, conn: sqlite3.Connection) -> list[SettingItem]:
-        rows = conn.execute(f"SELECT id, name FROM {self.table} ORDER BY position").fetchall()
+        rows = conn.execute(f"SELECT id, name FROM {self.table} ORDER BY position").fetchall()  # nosemgrep
         return [SettingItem(id=row["id"], name=row["name"]) for row in rows]
 
 
