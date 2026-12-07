@@ -9,6 +9,7 @@ import { TeamEditor } from "../components/plan/TeamEditor";
 import type { Ingredient, PlanEntry, PlanSlot, PlanSlotIn, Recipe, RecipeSummary, SettingItem, SettingItemIn } from "../api/types";
 import { PRESETS, dayInfo, defaultRange, fromToday, rangeDays, rangeLength, todayIso, withEnd, withPreset, withStart } from "../lib/dates";
 import type { DateRange } from "../lib/dates";
+import { useKifliEnabled } from "../lib/kifliSwitch";
 import { removedAny } from "../lib/listDraft";
 import { planPath, rangeFromSearch } from "../lib/planLink";
 import { shoppingPath, shoppingRangeFromPlan } from "../lib/shoppingLink";
@@ -113,6 +114,7 @@ function EntryChip({
   onOpen: (dish: number) => void;
   onOpenLeftover: (dish: number | null) => void;
 }) {
+  const kifli = useKifliEnabled(); // M4 feature 3: off hides the ordered marker
   const title = entry.dish === null ? null : (dishes.get(entry.dish)?.title ?? "Ismeretlen étel");
   const base = "inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-0.5 break-words rounded-2xl border px-3 py-1 text-left text-sm";
 
@@ -141,7 +143,7 @@ function EntryChip({
     >
       <span className="min-w-0 break-words">{title}</span>
       {small && <small className="whitespace-nowrap text-xs text-gray-500">{small}</small>}
-      {entry.ordered === true && (
+      {kifli && entry.ordered === true && (
         <span data-ordered className="whitespace-nowrap text-xs font-medium text-green-700">
           <span aria-hidden="true">✓</span> megrendelve
         </span>
@@ -247,6 +249,8 @@ function DayCard({
 }
 
 export function PlanPage({ today: todayProp }: { today?: string } = {}) {
+  // Feature 3 (M4): docs/milestones/04-kifli-switch/03-plan-page-without-kifli.md
+  const kifli = useKifliEnabled();
   const today = useMemo(() => todayProp ?? todayIso(), [todayProp]);
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -450,12 +454,14 @@ export function PlanPage({ today: todayProp }: { today?: string } = {}) {
               {`Csapat (${team.length})`}
             </button>
           )}
-          <Link
-            to={shoppingPath(shoppingRangeFromPlan(range, today))}
-            className="inline-flex min-h-10 items-center rounded-full border border-gray-300 bg-white px-3.5 text-sm font-medium text-green-700 hover:bg-gray-50"
-          >
-            Bevásárlás tervezése
-          </Link>
+          {kifli && (
+            <Link
+              to={shoppingPath(shoppingRangeFromPlan(range, today))}
+              className="inline-flex min-h-10 items-center rounded-full border border-gray-300 bg-white px-3.5 text-sm font-medium text-green-700 hover:bg-gray-50"
+            >
+              Bevásárlás tervezése
+            </Link>
+          )}
         </div>
       </div>
       {progress && <ProgressSummary progress={progress} />}

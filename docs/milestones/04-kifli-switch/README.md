@@ -40,7 +40,7 @@ Depends on: 1.
 
 ## 3. Plan page without Kifli
 
-Status: todo
+Status: done
 
 With the switch off, the plan has no `Bevásárlás tervezése` button and no ordered markers, while the markers already stored stay on their placements.
 
