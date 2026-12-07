@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from app.db import InUseError, PlanRepo, RecipeRepo, SettingsError, SettingsRepo
 from app.kifli.gateway import KifliGateway, KifliNotConnected
 from app.models import (
-    KifliProduct, PlanEntry, PlanSlot, PlanSlotIn, Recipe, RecipeIn, RecipeSummary, SettingItem, SettingItemsIn,
+    Ingredient, KifliProduct, PlanEntry, PlanSlot, PlanSlotIn, Recipe, RecipeIn, RecipeSummary, SettingItem, SettingItemsIn,
     ShoppingPlan, ShoppingRequest,
 )
 from app.planner import plan_shopping
@@ -159,10 +159,14 @@ def create_app(db_path: str, gateway: KifliGateway, today: Callable[[], date] = 
         if missing:
             raise HTTPException(404, f"recipe_not_found: {missing[0]}")
         if refresh and await gateway.is_connected():
-            ids = sorted({i.kifli_product.product_id for r in recipes.values() for i in r.ingredients
-                          if i.kifli_product})
+            lists = [r.ingredients for r in recipes.values()] + [
+                s.ingredients for s in req.selections if s.ingredients is not None]
+            ids = sorted({i.kifli_product.product_id for ings in lists for i in ings if i.kifli_product})
             fresh = await gateway.get_products(ids)
             recipes = {rid: _with_fresh_prices(r, fresh) for rid, r in recipes.items()}
+            req = req.model_copy(update={"selections": [
+                s if s.ingredients is None else s.model_copy(update={"ingredients": _fresh_ingredients(s.ingredients, fresh)})
+                for s in req.selections]})
         return plan_shopping(recipes, req)
 
     @app.post("/api/shopping/plan")
@@ -218,16 +222,19 @@ def create_app(db_path: str, gateway: KifliGateway, today: Callable[[], date] = 
     return app
 
 
-def _with_fresh_prices(recipe: Recipe, fresh: dict[int, KifliProduct]) -> Recipe:
-    ingredients = [
+def _fresh_ingredients(ingredients: list[Ingredient], fresh: dict[int, KifliProduct]) -> list[Ingredient]:
+    return [
         i.model_copy(update={"kifli_product": i.kifli_product.model_copy(update={
             "price": fresh[i.kifli_product.product_id].price,
             "in_stock": fresh[i.kifli_product.product_id].in_stock,
         })})
         if i.kifli_product and i.kifli_product.product_id in fresh else i
-        for i in recipe.ingredients
+        for i in ingredients
     ]
-    return recipe.model_copy(update={"ingredients": ingredients})
+
+
+def _with_fresh_prices(recipe: Recipe, fresh: dict[int, KifliProduct]) -> Recipe:
+    return recipe.model_copy(update={"ingredients": _fresh_ingredients(recipe.ingredients, fresh)})
 
 
 def _default_app() -> FastAPI:

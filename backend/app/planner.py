@@ -49,7 +49,7 @@ def plan_shopping(recipes: dict[int, Recipe], req: ShoppingRequest) -> ShoppingP
     for sel in req.selections:
         recipe = recipes[sel.recipe_id]
         scale = sel.servings / recipe.servings
-        for ing in recipe.ingredients:
+        for ing in sel.ingredients if sel.ingredients is not None else recipe.ingredients:
             amount, unit = _scaled(ing, scale)
             if ing.source == "kifli" and ing.kifli_product:
                 pid = ing.kifli_product.product_id

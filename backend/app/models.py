@@ -144,6 +144,7 @@ class PlanSlot(BaseModel):
 class ShoppingSelection(BaseModel):
     recipe_id: int
     servings: int = Field(ge=1)
+    ingredients: list[Ingredient] | None = None
 
 
 class ShoppingRequest(BaseModel):

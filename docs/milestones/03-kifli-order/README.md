@@ -6,7 +6,7 @@ Terms: a **contributing placement** is a placement (not a leftovers entry) in a 
 
 ## 1. Ingredient overrides in the shopping maths
 
-Status: todo
+Status: done
 
 Let one shopping selection carry its own ingredient list, so the planner can use a placement's override instead of its dish's list, scaled against the dish's default servings.
 

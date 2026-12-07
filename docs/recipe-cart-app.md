@@ -67,7 +67,7 @@ Endpoints:
 
 ### Shopping plan (`backend/app/planner.py`, pure function)
 
-Input: `ShoppingRequest {selections: [{recipe_id, servings}], pack_overrides: {product_id: packs}}`. The recipes are passed to the planner already loaded.
+Input: `ShoppingRequest {selections: [{recipe_id, servings, ingredients?}], pack_overrides: {product_id: packs}}`. The recipes are passed to the planner already loaded. A selection's optional `ingredients` (a list of dish `Ingredient`s, `null` or absent = the dish's own) replaces the dish's list for that selection only, scaled against the dish's default servings; `[]` contributes nothing.
 
 - `scale = selection.servings / recipe.servings`. Each ingredient amount is multiplied by `scale` and converted to base units.
 - The same recipe may be selected twice, and each selection counts separately.
@@ -103,8 +103,8 @@ ShoppingPlan shape:
 
 Endpoints:
 - `POST /api/shopping/plan` with a ShoppingRequest body plus an optional `refresh: bool` (default false) → `200` ShoppingPlan.
-  - A `recipe_id` that doesn't exist → `404`. `servings < 1` → `422`.
-  - With `refresh: true` and Kifli connected, the backend first calls `gateway.get_products(ids)` and uses the fresh `price` and `in_stock` values, in this plan only. Stored recipes aren't changed.
+  - A `recipe_id` that doesn't exist → `404`. `servings < 1` or an invalid item in a selection's `ingredients` → `422`.
+  - With `refresh: true` and Kifli connected, the backend first calls `gateway.get_products(ids)` and uses the fresh `price` and `in_stock` values, in this plan only. The ids include products in selections' `ingredients`, which get the fresh values too. Stored recipes aren't changed.
 - `POST /api/shopping/cart` with the same body → it builds the plan (always with refresh), then calls `gateway.add_to_cart([(product_id, packs)])` for every line with `packs > 0`.
   - It returns `200 {"plan": ShoppingPlan, "added": [{"product_id", "packs"}], "checkout_url": str}`.
   - If Kifli isn't connected → `409 {"detail": "kifli_not_connected"}`. An empty plan → `400 {"detail": "nothing_to_order"}`.
