@@ -148,7 +148,8 @@ function renderApp(path = "/") {
   );
 }
 async function loaded() {
-  await screen.findAllByRole("region");
+  // Not any region: the dish editor's sections are regions too, so that can pass before the plan is back.
+  await screen.findByTestId("plan-days");
 }
 function card(name: string) {
   return within(screen.getByTestId("plan-days")).getByRole("region", { name });
