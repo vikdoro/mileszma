@@ -32,7 +32,7 @@ Depends on: 1.
 
 ## 3. Ordered markers on placements
 
-Status: todo
+Status: done
 
 Store on each placement whether it was ordered, return it with the plan, and keep it when the slot is saved again; a placement whose dish, servings or ingredient list changes after it was ordered counts as not ordered.
 

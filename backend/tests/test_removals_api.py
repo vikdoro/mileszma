@@ -319,11 +319,11 @@ def test_past_only_cook_removed_and_placements_fall_back(client, db):
 
     expected = [
         {"date": PAST, "meal": "ebed", "not_cooking": False, "entries": [
-            {"leftover": False, "dish": gulyas, "servings": None, "cook": None, "ingredients": None},
-            {"leftover": False, "dish": salata, "servings": None, "cook": bela, "ingredients": None},
+            {"leftover": False, "dish": gulyas, "servings": None, "cook": None, "ingredients": None, "ordered": False},
+            {"leftover": False, "dish": salata, "servings": None, "cook": bela, "ingredients": None, "ordered": False},
         ]},
         {"date": LATER, "meal": "ebed", "not_cooking": False, "entries": [
-            {"leftover": False, "dish": salata, "servings": None, "cook": bela, "ingredients": None},
+            {"leftover": False, "dish": salata, "servings": None, "cook": bela, "ingredients": None, "ordered": False},
         ]},
     ]
     assert get_range(client) == expected

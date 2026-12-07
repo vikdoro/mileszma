@@ -104,12 +104,15 @@ class PlanEntryIn(BaseModel):
     servings: int | None = Field(default=None, ge=1)
     cook: str | None = None
     ingredients: list[Ingredient] | None = None
+    ordered: bool = False
 
     @model_validator(mode="after")
     def _consistent(self) -> "PlanEntryIn":
         if self.leftover:
             if self.servings is not None or self.cook is not None or self.ingredients is not None:
                 raise ValueError("leftovers entries have no servings, cook or ingredients")
+            if self.ordered:
+                raise ValueError("leftovers entries can't be ordered")
         elif self.dish is None:
             raise ValueError("placements need a dish")
         return self
@@ -121,6 +124,7 @@ class PlanEntry(BaseModel):
     servings: int | None
     cook: str | None
     ingredients: list[Ingredient] | None = None
+    ordered: bool = False
 
 
 class PlanSlotIn(BaseModel):

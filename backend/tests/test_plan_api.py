@@ -48,11 +48,12 @@ def get_range(client, start="2026-12-01", end="2026-12-31"):
 
 
 def placement(dish, servings=None, cook=None, ingredients=None):
-    return {"leftover": False, "dish": dish, "servings": servings, "cook": cook, "ingredients": ingredients}
+    return {"leftover": False, "dish": dish, "servings": servings, "cook": cook, "ingredients": ingredients,
+            "ordered": False}
 
 
 def leftover(dish=None):
-    return {"leftover": True, "dish": dish, "servings": None, "cook": None, "ingredients": None}
+    return {"leftover": True, "dish": dish, "servings": None, "cook": None, "ingredients": None, "ordered": False}
 
 
 def slot(entries, day=DAY, meal="ebed", not_cooking=False):

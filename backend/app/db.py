@@ -67,6 +67,7 @@ CREATE TABLE IF NOT EXISTS plan_entries (
     servings INTEGER,
     cook TEXT,
     ingredients_json TEXT,
+    ordered INTEGER NOT NULL DEFAULT 0,
     FOREIGN KEY (date, meal_id) REFERENCES plan_slots(date, meal_id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS plan_entries_slot ON plan_entries(date, meal_id, position);
@@ -128,6 +129,8 @@ def migrate(conn: sqlite3.Connection) -> None:
     columns = {row["name"] for row in conn.execute("PRAGMA table_info(plan_entries)")}
     if "ingredients_json" not in columns:
         conn.execute("ALTER TABLE plan_entries ADD COLUMN ingredients_json TEXT")
+    if "ordered" not in columns:
+        conn.execute("ALTER TABLE plan_entries ADD COLUMN ordered INTEGER NOT NULL DEFAULT 0")
 
 
 class RecipeRepo:
@@ -267,7 +270,7 @@ class PlanRepo:
             ).fetchall()
             entries: dict[tuple[str, str], list[PlanEntry]] = {}
             for e in conn.execute(
-                "SELECT date, meal_id, leftover, recipe_id, servings, cook, ingredients_json FROM plan_entries"
+                "SELECT date, meal_id, leftover, recipe_id, servings, cook, ingredients_json, ordered FROM plan_entries"
                 " WHERE date BETWEEN ? AND ? ORDER BY date, meal_id, position",
                 (start.isoformat(), end.isoformat()),
             ):
@@ -275,6 +278,7 @@ class PlanRepo:
                     leftover=bool(e["leftover"]), dish=e["recipe_id"], servings=e["servings"], cook=e["cook"],
                     ingredients=_INGREDIENTS.validate_json(e["ingredients_json"])
                     if e["ingredients_json"] is not None else None,
+                    ordered=bool(e["ordered"]),
                 ))
         slots = []
         for row in slot_rows:
@@ -298,10 +302,11 @@ class PlanRepo:
                 )
                 conn.executemany(
                     "INSERT INTO plan_entries"
-                    " (date, meal_id, position, leftover, recipe_id, servings, cook, ingredients_json)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    " (date, meal_id, position, leftover, recipe_id, servings, cook, ingredients_json, ordered)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     [(key, meal_id, pos, int(e.leftover), e.dish, e.servings, e.cook,
-                      None if e.ingredients is None else _INGREDIENTS.dump_json(e.ingredients).decode())
+                      None if e.ingredients is None else _INGREDIENTS.dump_json(e.ingredients).decode(),
+                      int(e.ordered))
                      for pos, e in enumerate(entries)],
                 )
         return PlanSlot(date=day, meal=meal_id, not_cooking=not_cooking, entries=entries)

@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from app.db import InUseError, PlanRepo, RecipeRepo, SettingsError, SettingsRepo
 from app.kifli.gateway import KifliGateway, KifliNotConnected
 from app.models import (
-    Ingredient, KifliProduct, PlanEntry, PlanSlot, PlanSlotIn, Recipe, RecipeIn, RecipeSummary, SettingItem, SettingItemsIn,
+    Ingredient, KifliProduct, PlanEntry, PlanEntryIn, PlanSlot, PlanSlotIn, Recipe, RecipeIn, RecipeSummary, SettingItem, SettingItemsIn,
     RangeShoppingPlan, RangeShoppingRequest, ShoppingPlan, ShoppingRequest,
 )
 from app.planner import plan_shopping, selections_from_slots
@@ -140,12 +140,16 @@ def create_app(db_path: str, gateway: KifliGateway, today: Callable[[], date] = 
         if any(e.cook is not None and e.cook not in team_ids for e in body.entries):
             raise HTTPException(422, "unknown_cook")
         main_user = team[0].id if team else None
+        stored = {
+            e.dish: e for s in plan_repo.list_range(day, day) if s.meal == meal for e in s.entries if not e.leftover
+        }
         entries = [
             PlanEntry(
                 leftover=e.leftover, dish=e.dish,
                 servings=None if e.leftover or e.servings == dishes[e.dish].servings else e.servings,
                 cook=None if e.leftover or e.cook == main_user else e.cook,
                 ingredients=None if e.leftover else e.ingredients,
+                ordered=not e.leftover and _still_ordered(e, stored.get(e.dish), dishes[e.dish].servings),
             )
             for e in body.entries
         ]
@@ -232,6 +236,14 @@ def create_app(db_path: str, gateway: KifliGateway, today: Callable[[], date] = 
         return RedirectResponse(FRONTEND_URL, status_code=302)
 
     return app
+
+
+def _still_ordered(incoming: PlanEntryIn, stored: PlanEntry | None, default_servings: int) -> bool:
+    """A placement stays ordered only when it is sent back as ordered, unchanged in dish, servings and override."""
+    if not incoming.ordered or stored is None:
+        return False
+    same_servings = (incoming.servings or default_servings) == (stored.servings or default_servings)
+    return same_servings and incoming.ingredients == stored.ingredients
 
 
 def _fresh_ingredients(ingredients: list[Ingredient], fresh: dict[int, KifliProduct]) -> list[Ingredient]:
