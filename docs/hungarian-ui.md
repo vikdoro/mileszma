@@ -67,7 +67,7 @@ These exact strings are pinned by tests. Use them verbatim.
 | Dish row | `<dish>: <date>, <date>` (e.g. `Gulyásleves: dec. 8., dec. 10.`) |
 | Home list `aria-label` | `Otthon megvan` |
 
-`DishesPage` (was `RecipesPage`):
+`DishesPage` (was `RecipesPage`). The two connection badges and the `Bevásárlás` button show only with Kifli on (milestone 4 feature 2):
 
 | Where | Text |
 |---|---|

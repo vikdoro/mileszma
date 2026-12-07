@@ -1,4 +1,8 @@
 // Mirrors the JSON shapes in docs/recipe-cart-app.md.
+export interface AppConfig {
+  kifli_enabled: boolean;
+}
+
 export type BaseUnit = "g" | "ml" | "pcs";
 export type Unit = BaseUnit | "dkg" | "kg" | "cl" | "dl" | "l";
 

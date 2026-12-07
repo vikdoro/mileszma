@@ -27,7 +27,7 @@ Depends on: none.
 
 ## 2. Navigation and dish list without Kifli
 
-Status: todo
+Status: done
 
 The frontend reads the switch once on load, and with it off drops the `Bevásárlás` menu entry, the dish list's `Bevásárlás` button and connection badge, and sends the shopping route back to the plan.
 

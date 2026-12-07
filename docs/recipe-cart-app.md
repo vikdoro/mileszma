@@ -180,6 +180,8 @@ kifli/
       components/ShoppingPlanView.tsx
       pages/RecipesPage.tsx, RecipeEditPage.tsx, ShoppingPage.tsx
       App.tsx, main.tsx    # react-router: /, /recipes/new, /recipes/:id, /shopping
+      lib/kifliSwitch.tsx  # App loads GET /api/config once through KifliSwitchProvider;
+                           #   components read it with useKifliEnabled()
 ```
 
 **Already scaffolded by the planner**:
