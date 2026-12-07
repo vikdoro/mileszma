@@ -6,7 +6,7 @@ Nothing changes on screen in this milestone, and no feature touches `frontend/`.
 
 ## 1. Local Supabase and migrations
 
-Status: todo
+Status: done
 
 The Supabase CLI starts a local Postgres, and SQL migrations in `supabase/migrations/` bring an empty database to today's schema, while the app itself still runs on SQLite.
 

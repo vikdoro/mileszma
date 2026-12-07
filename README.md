@@ -6,13 +6,14 @@ The UI is Hungarian only. The app is single-user and runs on localhost; the only
 
 ## Stack
 
-- `backend/`: FastAPI and SQLite, managed with [uv](https://docs.astral.sh/uv/). It talks to Kifli through its MCP server.
+- `backend/`: FastAPI, managed with [uv](https://docs.astral.sh/uv/). It talks to Kifli through its MCP server.
+- Storage: the app uses SQLite today. A local [Supabase](https://supabase.com/docs/guides/local-development) Postgres is set up next to it, and milestone 5 moves the app onto it.
 - `frontend/`: Vite, React, TypeScript and Tailwind. The browser never talks to Kifli directly.
 - `prototypes/meal-plan/`: a static HTML prototype of the planner, kept as the UI reference.
 
 ## Running locally
 
-Requirements: Node 22 and uv (Python 3.12 or newer).
+Requirements: Node 22, uv (Python 3.12 or newer), Docker (OrbStack or Docker Desktop) and the Supabase CLI 3.5 or newer (`brew install supabase/tap/supabase`).
 
 ```sh
 # backend, on :8000
@@ -46,14 +47,30 @@ Environment variables (all optional):
 
 `backend/data/` is gitignored.
 
+### Database
+
+A local Postgres run by the Supabase CLI, used as plain Postgres. The app doesn't read it yet. From the repo root:
+
+```sh
+supabase start          # start it; a new database gets all migrations
+supabase migration up   # apply new migrations after pulling
+supabase db reset       # rebuild it from the migrations (deletes its data)
+supabase stop           # stop it
+```
+
+Connection URL: `postgresql://postgres:postgres@127.0.0.1:54322/postgres`. The migrations in `supabase/migrations/` are the only way the schema changes. Every table has row level security on and no policies, so Supabase's own API can read nothing.
+
 ## Tests
 
 ```sh
+supabase start   # from the repo root
 cd backend && uv run pytest
 cd frontend && npx vitest run && npm run build
 ```
 
-CI (`.github/workflows/ci.yml`) runs both on every push to `main` and every pull request, plus gitleaks and semgrep.
+The backend tests need the local database running. They create and drop their own `kifli_test_*` databases on it. `TEST_DATABASE_URL` (default: the URL above) and `SUPABASE_BIN` (default: `supabase` on `PATH`) override where they connect and which CLI they run.
+
+CI (`.github/workflows/ci.yml`) runs both on every push to `main` and every pull request, starting Supabase itself, plus gitleaks and semgrep.
 
 ## Docs
 
