@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, errorMessage } from "../../api/client";
 import type { Ingredient } from "../../api/types";
 import { type IngredientDraft, emptyDraft, fromDraft, ingredientsError, sameIngredients, toDraft } from "../../lib/ingredientDraft";
+import { useKifliEnabled } from "../../lib/kifliSwitch";
 import { IngredientRow } from "../ingredients/IngredientRow";
 
 const TITLE = "Hozzávalók ennél az alkalomnál";
@@ -30,6 +31,8 @@ export function OverrideEditor({
   const [loadFailed, setLoadFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const alive = useRef(true);
+  // Only picks the validation wording (docs/milestones/04-kifli-switch/04-ingredients-without-kifli.md).
+  const kifli = useKifliEnabled();
 
   useEffect(() => {
     alive.current = true;
@@ -58,7 +61,7 @@ export function OverrideEditor({
       onDone();
       return;
     }
-    const problem = ingredientsError(drafts);
+    const problem = ingredientsError(drafts, kifli);
     if (problem) {
       setError(problem);
       return;

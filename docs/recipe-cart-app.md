@@ -113,7 +113,19 @@ Endpoints:
   - It returns `200 {"plan": ShoppingPlan, "added": [{"product_id", "packs"}], "checkout_url": str}`.
   - If Kifli isn't connected → `409 {"detail": "kifli_not_connected"}`. An empty plan → `400 {"detail": "nothing_to_order"}`.
 
+### The Kifli switch
+
+The backend reads `KIFLI_ENABLED` once at startup. Kifli is on when it is `1` or `true` (any case, surrounding whitespace ignored), and off otherwise, including when unset.
+
+- `GET /api/config` → `200 {"kifli_enabled": bool}`, always present. It doesn't say whether Kifli is connected. Clients ignore unknown keys.
+- With Kifli off, `/api/kifli/*`, `POST /api/shopping/cart` and `POST /api/shopping/range/cart` aren't registered, so they answer `404 {"detail": "Not Found"}`. No gateway is created and `kifli_auth.json` isn't touched.
+- With Kifli off, both shopping plan endpoints still work. `refresh` is accepted and ignored, so they use the stored prices and stock.
+
+See `docs/milestones/04-kifli-switch/01-the-switch-in-the-backend.md`.
+
 ### Kifli (backend only; the browser never talks to Kifli)
+
+These endpoints, and both cart endpoints above, exist only with `KIFLI_ENABLED` on (404 otherwise).
 
 - `GET /api/kifli/status` → `{"connected": bool}`.
 - `GET /api/kifli/search?q=joghurt` → `200 [KifliProduct]`, at most 5 items. Each has `description: null`, because search doesn't return one. An empty or missing `q` → `422`. Not connected → `409 kifli_not_connected`.
@@ -157,7 +169,7 @@ kifli/
         gateway.py         # KifliGateway Protocol + KifliNotConnected
         mapping.py         # map_search_result(raw) / map_product_details(raw) / extract_checkout_url(raw)
         mcp_gateway.py     # real gateway: mcp SDK streamable HTTP + OAuthClientProvider
-      main.py              # create_app(db_path: str, gateway: KifliGateway) -> FastAPI; module-level `app` for uvicorn
+      main.py              # create_app(db_path: str, gateway: KifliGateway | None) -> FastAPI, None = Kifli off; module-level `app` for uvicorn
     tests/                 # pytest; tests/fakes.py holds FakeGateway
   frontend/                # Vite + React 19 + TS, Tailwind v4 (default theme)
     package.json
@@ -168,6 +180,8 @@ kifli/
       components/ShoppingPlanView.tsx
       pages/RecipesPage.tsx, RecipeEditPage.tsx, ShoppingPage.tsx
       App.tsx, main.tsx    # react-router: /, /recipes/new, /recipes/:id, /shopping
+      lib/kifliSwitch.tsx  # App loads GET /api/config once through KifliSwitchProvider;
+                           #   components read it with useKifliEnabled()
 ```
 
 **Already scaffolded by the planner**:

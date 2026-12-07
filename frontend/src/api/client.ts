@@ -1,4 +1,5 @@
 import type {
+  AppConfig,
   KifliProduct,
   PlanSlot,
   PlanSlotIn,
@@ -40,6 +41,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 export const loginUrl = `${BASE}/kifli/login`;
 
 export const api = {
+  getConfig: () => request<AppConfig>("GET", "/config"),
   listRecipes: () => request<RecipeSummary[]>("GET", "/recipes"),
   getRecipe: (id: number) => request<Recipe>("GET", `/recipes/${id}`),
   createRecipe: (recipe: RecipeIn) => request<Recipe>("POST", "/recipes", recipe),

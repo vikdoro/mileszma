@@ -5,6 +5,7 @@ import { IngredientRow } from "../components/ingredients/IngredientRow";
 import type { RecipeIn, SettingItem, Side } from "../api/types";
 import { type IngredientDraft, emptyDraft, fromDraft, ingredientsError, toDraft } from "../lib/ingredientDraft";
 import { dishInUseDates, dishInUseText } from "../lib/dishDelete";
+import { useKifliEnabled } from "../lib/kifliSwitch";
 import { backTarget } from "../lib/planLink";
 import { DEFAULT_SERVINGS, withPlacement } from "../lib/picker";
 
@@ -76,6 +77,7 @@ export function DishEditPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const back = backTarget(location.state);
+  const kifli = useKifliEnabled();
 
   const [title, setTitle] = useState(() => {
     const t = recipeId === null && typeof location.state === "object" && location.state !== null ? (location.state as { title?: unknown }).title : undefined;
@@ -138,7 +140,7 @@ export function DishEditPage() {
   function validate(): string | null {
     if (!title.trim()) return "Adj nevet az ételnek.";
     if (!(Number.parseInt(servings, 10) >= 1)) return "Az adagszám legalább 1 legyen.";
-    return ingredientsError(ingredients);
+    return ingredientsError(ingredients, kifli);
   }
 
   // Started from the planner popup: put the new dish into that slot. The dish is already saved, so a failure here is not reported as a failed save.

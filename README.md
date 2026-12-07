@@ -1,6 +1,6 @@
 # Mi lesz ma?
 
-A personal meal planner. Pick a range of days, put saved dishes into each day's meals, and the app works out what to buy and fills your [Kifli](https://www.kifli.hu) cart.
+A personal meal planner. Pick a range of days, put saved dishes into each day's meals, and the app works out what to buy and fills your [Kifli](https://www.kifli.hu) cart (with the Kifli integration turned on).
 
 The UI is Hungarian only. The app is single-user and runs on localhost; the only login is Kifli's OAuth.
 
@@ -26,12 +26,20 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. To order from Kifli, connect your account from the app; tokens are stored in `backend/data/kifli_auth.json`.
+Open http://localhost:5173. The app starts with Kifli off. To turn it on, run the backend like this instead:
+
+```sh
+cd backend
+KIFLI_ENABLED=1 uv run uvicorn app.main:app --reload --port 8000
+```
+
+With Kifli on, connect your account from the app to order; tokens are stored in `backend/data/kifli_auth.json`.
 
 Environment variables (all optional):
 
 | Variable | Default | Purpose |
 |---|---|---|
+| `KIFLI_ENABLED` | off (unset); on with `1` or `true`, any case | Turns the Kifli integration on: product links, shopping and the cart |
 | `KIFLI_APP_DB` | `backend/data/app.db` | SQLite database path |
 | `FRONTEND_URL` | `http://localhost:5173` | Where the Kifli OAuth callback redirects |
 | `KIFLI_API_PROXY` | `http://localhost:8000` | Backend the Vite dev server proxies `/api` to |

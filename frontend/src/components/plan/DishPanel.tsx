@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { Ingredient, PlanEntry, RecipeSummary, SettingItem } from "../../api/types";
 import { OverrideEditor } from "./OverrideEditor";
+import { useKifliEnabled } from "../../lib/kifliSwitch";
 import { SERVINGS_MAX, stepServings } from "../../lib/picker";
 
 const STEP_BUTTON = "h-10 w-10 text-lg hover:bg-green-50 disabled:opacity-40";
@@ -193,6 +194,7 @@ export function DishPanel({
   onResetIngredients: () => void; // clears the override (M2 feature 11)
   onClearOrdered: () => void; // clears the ordered marker (M3 feature 10)
 }) {
+  const kifli = useKifliEnabled(); // off hides the ordered status (M4 feature 3)
   const dish = dishes.get(dishId);
   if (editing && dish && entry) {
     return (
@@ -212,7 +214,7 @@ export function DishPanel({
       )}
       {dish && entry && (
         <>
-          {entry.ordered === true && <OrderedStatus busy={busy} onClear={onClearOrdered} />}
+          {kifli && entry.ordered === true && <OrderedStatus busy={busy} onClear={onClearOrdered} />}
           <ServingsStepper entry={entry} dish={dish} busy={busy} onServings={onServings} />
           {team.length >= 2 && <CookChoice entry={entry} team={team} busy={busy} onCook={onCook} />}
           <button

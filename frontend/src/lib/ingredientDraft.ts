@@ -45,20 +45,24 @@ export function draftLabel(d: IngredientDraft, index: number): string {
   return d.name.trim() || `${index + 1}. hozzávaló`;
 }
 
-export function ingredientError(d: IngredientDraft): string | null {
+// With Kifli off no message mentions it, and a missing product isn't reported: the row offers no way to pick one.
+// docs/milestones/04-kifli-switch/04-ingredients-without-kifli.md
+export function ingredientError(d: IngredientDraft, kifli = true): string | null {
   const name = d.name.trim();
   if (!name) return "Minden hozzávalónak kell név.";
   const amount = fromDraft(d).amount;
   if (amount !== null && !(amount > 0)) return `${name}: a mennyiség legyen 0-nál nagyobb.`;
   if (amount !== null && !d.unit) return `${name}: válassz mértékegységet.`;
-  if (d.source === "kifli" && amount === null) return `${name}: a Kifliről rendelt hozzávalóhoz mennyiség kell.`;
-  if (d.source === "kifli" && !d.kifli_product) return `${name}: válassz Kifli terméket.`;
+  if (d.source === "kifli" && amount === null) {
+    return kifli ? `${name}: a Kifliről rendelt hozzávalóhoz mennyiség kell.` : `${name}: adj meg mennyiséget.`;
+  }
+  if (kifli && d.source === "kifli" && !d.kifli_product) return `${name}: válassz Kifli terméket.`;
   return null;
 }
 
-export function ingredientsError(list: IngredientDraft[]): string | null {
+export function ingredientsError(list: IngredientDraft[], kifli = true): string | null {
   for (const d of list) {
-    const problem = ingredientError(d);
+    const problem = ingredientError(d, kifli);
     if (problem) return problem;
   }
   return null;

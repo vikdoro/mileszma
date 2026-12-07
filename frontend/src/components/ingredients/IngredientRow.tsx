@@ -1,8 +1,10 @@
 // Spec: docs/milestones/02-dishes-and-ingredients/05-responsive-dish-editor-layout.md
+// With Kifli off: no source choice, product card or search; the draft keeps its link (docs/milestones/04-kifli-switch/04-ingredients-without-kifli.md).
 import { useEffect, useRef, useState } from "react";
 import type { KifliProduct, Unit } from "../../api/types";
 import { unitLabel } from "../../lib/format";
 import { type IngredientDraft, UNITS, draftLabel } from "../../lib/ingredientDraft";
+import { useKifliEnabled } from "../../lib/kifliSwitch";
 import { ProductCard } from "./ProductCard";
 import { ProductPicker } from "./ProductPicker";
 
@@ -16,6 +18,7 @@ export interface IngredientRowProps {
 const FIELD = "min-h-10 rounded-md border border-gray-300 px-2.5 text-base";
 
 export function IngredientRow({ draft, index, onChange, onRemove }: IngredientRowProps) {
+  const kifli = useKifliEnabled();
   const label = draftLabel(draft, index);
   // UI state only: the old product stays in the draft while the search is open.
   const [changing, setChanging] = useState(false);
@@ -42,7 +45,7 @@ export function IngredientRow({ draft, index, onChange, onRemove }: IngredientRo
 
   return (
     <li ref={rowRef} className="space-y-3 rounded-lg border border-gray-200 bg-white p-3">
-      {/* Phone: name + remove on line 1, amount/unit/source on line 2. From sm: one line. DOM order is the tab order. */}
+      {/* Phone: name + remove on line 1, amount/unit/source (source only with Kifli on) on line 2. From sm: one line. DOM order is the tab order. */}
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
         <input
           aria-label={`Hozzávaló neve (${index + 1}.)`}
@@ -73,25 +76,27 @@ export function IngredientRow({ draft, index, onChange, onRemove }: IngredientRo
               </option>
             ))}
           </select>
-          <div role="group" aria-label={`Forrás: ${label}`} className="flex overflow-hidden rounded-md border border-gray-300 text-sm">
-            {(["home", "kifli"] as const).map((s) => (
-              <button
-                key={s}
-                type="button"
-                aria-pressed={draft.source === s}
-                onClick={() => {
-                  if (s === "home") {
-                    setChanging(false);
-                    setFocusSearch(false);
-                  }
-                  onChange({ ...draft, source: s });
-                }}
-                className={`min-h-10 px-3 ${draft.source === s ? "bg-green-600 text-white" : "bg-white text-gray-700 hover:bg-gray-50"}`}
-              >
-                {s === "home" ? "Otthon" : "Kifli"}
-              </button>
-            ))}
-          </div>
+          {kifli && (
+            <div role="group" aria-label={`Forrás: ${label}`} className="flex overflow-hidden rounded-md border border-gray-300 text-sm">
+              {(["home", "kifli"] as const).map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  aria-pressed={draft.source === s}
+                  onClick={() => {
+                    if (s === "home") {
+                      setChanging(false);
+                      setFocusSearch(false);
+                    }
+                    onChange({ ...draft, source: s });
+                  }}
+                  className={`min-h-10 px-3 ${draft.source === s ? "bg-green-600 text-white" : "bg-white text-gray-700 hover:bg-gray-50"}`}
+                >
+                  {s === "home" ? "Otthon" : "Kifli"}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
         <button
           type="button"
@@ -102,7 +107,7 @@ export function IngredientRow({ draft, index, onChange, onRemove }: IngredientRo
           Eltávolítás
         </button>
       </div>
-      {draft.source === "kifli" && draft.kifli_product && (
+      {kifli && draft.source === "kifli" && draft.kifli_product && (
         <ProductCard
           product={draft.kifli_product}
           label={label}
@@ -124,7 +129,7 @@ export function IngredientRow({ draft, index, onChange, onRemove }: IngredientRo
           }
         />
       )}
-      {draft.source === "kifli" && (!draft.kifli_product || changing) && (
+      {kifli && draft.source === "kifli" && (!draft.kifli_product || changing) && (
         <ProductPicker
           label={label}
           onPick={pick}
