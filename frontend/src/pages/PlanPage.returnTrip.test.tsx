@@ -381,7 +381,8 @@ describe("DishEditPage: other ways in still go back to the dish list", () => {
       "/etelek/1",
       { pathname: "/etelek/1", state: { from: "//evil.example/" } },
       { pathname: "/etelek/1", state: { from: "https://evil.example/" } },
-      { pathname: "/etelek/1", state: { from: "/bevasarlas" } },
+      // Changed by M3 feature 8 (was "/bevasarlas", now a valid way back): a look-alike path.
+      { pathname: "/etelek/1", state: { from: "/bevasarlas/1" } },
     ]) {
       stubBackend();
       const view = renderApp([entry]);

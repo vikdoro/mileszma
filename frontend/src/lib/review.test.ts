@@ -1,7 +1,7 @@
 // Spec: docs/milestones/03-kifli-order/07-review-screen.md
 import { describe, expect, it } from "vitest";
 import type { RangeShoppingPlan, ShoppingLine } from "../api/types";
-import { MAX_PACKS, applyPacks, groupUses, parsePacks, usesText, withPackOverride } from "./review";
+import { MAX_PACKS, applyPacks, datesText, groupUses, parsePacks, usesText, withPackOverride } from "./review";
 
 function line(over: Partial<ShoppingLine> = {}): ShoppingLine {
   return {
@@ -168,5 +168,18 @@ describe("usesText", () => {
 
   it("writes only the dish without dates", () => {
     expect(usesText({ recipeId: 1, title: "Gulyásleves", dates: [] })).toBe("Gulyásleves");
+  });
+});
+
+// Added by M3 feature 8 (docs/milestones/03-kifli-order/08-dishes-without-ingredients-on-the-review.md).
+describe("datesText", () => {
+  it("writes the days in the short Hungarian form, in the order given", () => {
+    expect(datesText(["2030-03-08", "2030-03-10"])).toBe("márc. 8., márc. 10.");
+    expect(datesText(["2026-12-31", "2027-01-02"])).toBe("dec. 31., jan. 2.");
+    expect(datesText(["2030-03-08"])).toBe("márc. 8.");
+  });
+
+  it("is empty without days", () => {
+    expect(datesText([])).toBe("");
   });
 });

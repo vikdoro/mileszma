@@ -70,5 +70,11 @@ export function groupUses(uses: ShoppingLine["uses"]): DishUse[] {
 
 export function usesText(use: DishUse): string {
   if (use.dates.length === 0) return use.title;
-  return `${use.title}: ${use.dates.map((d) => dayInfo(d, d).monthDay).join(", ")}`;
+  return `${use.title}: ${datesText(use.dates)}`;
+}
+
+// The days in the short Hungarian form (`márc. 8., márc. 10.`), in the order given.
+// Spec: docs/milestones/03-kifli-order/08-dishes-without-ingredients-on-the-review.md
+export function datesText(dates: string[]): string {
+  return dates.map((d) => dayInfo(d, d).monthDay).join(", ");
 }

@@ -1,15 +1,17 @@
-// Spec: docs/milestones/03-kifli-order/06-shopping-page-for-a-range.md, 07-review-screen.md
+// Spec: docs/milestones/03-kifli-order/06-shopping-page-for-a-range.md, 07-review-screen.md,
+// docs/milestones/03-kifli-order/08-dishes-without-ingredients-on-the-review.md
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api/client";
 import type { RangeShoppingPlan } from "../api/types";
+import { DishesWithoutIngredients } from "../components/DishesWithoutIngredients";
 import { ShoppingPlanView } from "../components/ShoppingPlanView";
 import { todayIso, withEnd } from "../lib/dates";
 import type { DateRange } from "../lib/dates";
 import { planPath, rangeFromSearch } from "../lib/planLink";
 import { withPackOverride } from "../lib/review";
 import type { PackOverrides } from "../lib/review";
-import { defaultShoppingRange, withFirstDay } from "../lib/shoppingLink";
+import { defaultShoppingRange, shoppingPath, withFirstDay } from "../lib/shoppingLink";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const NO_OVERRIDES: PackOverrides = {};
@@ -104,6 +106,8 @@ export function ShoppingPage({ today: todayProp }: { today?: string } = {}) {
           </button>
         </div>
       )}
+
+      {plan && <DishesWithoutIngredients dishes={plan.dishes_without_ingredients} returnTo={shoppingPath(range)} />}
 
       {!answer && <p className="text-gray-500">Betöltés…</p>}
       {answer && !plan && (

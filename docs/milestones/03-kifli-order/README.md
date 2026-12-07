@@ -97,7 +97,7 @@ Depends on: 6.
 
 ## 8. Dishes without ingredients on the review
 
-Status: todo
+Status: done
 
 List the dishes without ingredients that fall in the range, each linking to the editor and back, so nothing is silently missing from the shop.
 
