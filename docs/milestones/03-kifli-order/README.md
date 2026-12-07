@@ -19,7 +19,7 @@ Depends on: none.
 
 ## 2. Shopping plan from a plan range
 
-Status: todo
+Status: done
 
 Add an endpoint that takes a date range, builds the selections from the contributing placements (servings and overrides applied) and returns the shopping plan, plus the dishes without ingredients that fall in the range.
 

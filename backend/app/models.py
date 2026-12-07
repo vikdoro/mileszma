@@ -145,10 +145,18 @@ class ShoppingSelection(BaseModel):
     recipe_id: int
     servings: int = Field(ge=1)
     ingredients: list[Ingredient] | None = None
+    date: dt.date | None = None
 
 
 class ShoppingRequest(BaseModel):
     selections: list[ShoppingSelection] = Field(default_factory=list)
+    pack_overrides: dict[int, int] = Field(default_factory=dict)
+    refresh: bool = False
+
+
+class RangeShoppingRequest(BaseModel):
+    start: dt.date
+    end: dt.date
     pack_overrides: dict[int, int] = Field(default_factory=dict)
     refresh: bool = False
 
@@ -159,6 +167,7 @@ class Use(BaseModel):
     ingredient_name: str
     amount: float
     unit: str
+    date: dt.date | None = None
 
 
 class ShoppingLine(BaseModel):
@@ -188,3 +197,13 @@ class ShoppingPlan(BaseModel):
     lines: list[ShoppingLine]
     home_items: list[HomeItem]
     total_cost: float
+
+
+class DishWithoutIngredients(BaseModel):
+    dish_id: int
+    title: str
+    dates: list[dt.date]
+
+
+class RangeShoppingPlan(ShoppingPlan):
+    dishes_without_ingredients: list[DishWithoutIngredients]

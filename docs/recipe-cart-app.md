@@ -67,7 +67,7 @@ Endpoints:
 
 ### Shopping plan (`backend/app/planner.py`, pure function)
 
-Input: `ShoppingRequest {selections: [{recipe_id, servings, ingredients?}], pack_overrides: {product_id: packs}}`. The recipes are passed to the planner already loaded. A selection's optional `ingredients` (a list of dish `Ingredient`s, `null` or absent = the dish's own) replaces the dish's list for that selection only, scaled against the dish's default servings; `[]` contributes nothing.
+Input: `ShoppingRequest {selections: [{recipe_id, servings, ingredients?, date?}], pack_overrides: {product_id: packs}}`. The recipes are passed to the planner already loaded. A selection's optional `ingredients` (a list of dish `Ingredient`s, `null` or absent = the dish's own) replaces the dish's list for that selection only, scaled against the dish's default servings; `[]` contributes nothing. A selection's optional `date` (ISO date, default `null`) is copied to every `Use` it produces.
 
 - `scale = selection.servings / recipe.servings`. Each ingredient amount is multiplied by `scale` and converted to base units.
 - The same recipe may be selected twice, and each selection counts separately.
@@ -79,7 +79,7 @@ Input: `ShoppingRequest {selections: [{recipe_id, servings, ingredients?}], pack
   - When `in_stock` is false: the warning `"unavailable"` is added. The pack count is still worked out.
   - `pack_overrides[product_id]`, when present, replaces `packs` (0 is allowed and means "skip"). Leftover is recalculated from it when it can be known. If the override gives less than `required`, `leftover` is negative. That's a real shortfall and is not clamped.
   - `cost = packs * price`, rounded to 2 decimals.
-  - `uses`: one entry `{recipe_id, recipe_title, ingredient_name, amount, unit}` per contributing ingredient, holding its scaled amount in base units.
+  - `uses`: one entry `{recipe_id, recipe_title, ingredient_name, amount, unit, date}` per contributing ingredient, holding its scaled amount in base units.
   - Lines are sorted by product name.
 - **Home items**: every `source: "home"` ingredient, grouped by (`name` lower-cased and trimmed, base unit or `null`).
   - The output is `{name, amount, unit, recipe_titles}`. `amount` is the scaled base sum, or `null` when every amount in the group is `null`.
@@ -105,6 +105,7 @@ Endpoints:
 - `POST /api/shopping/plan` with a ShoppingRequest body plus an optional `refresh: bool` (default false) → `200` ShoppingPlan.
   - A `recipe_id` that doesn't exist → `404`. `servings < 1` or an invalid item in a selection's `ingredients` → `422`.
   - With `refresh: true` and Kifli connected, the backend first calls `gateway.get_products(ids)` and uses the fresh `price` and `in_stock` values, in this plan only. The ids include products in selections' `ingredients`, which get the fresh values too. Stored recipes aren't changed.
+- `POST /api/shopping/range/plan` with `{start, end, pack_overrides?, refresh?}` → `200` ShoppingPlan plus `dishes_without_ingredients: [{dish_id, title, dates}]`. It builds the selections from the contributing placements in the date range (each with its servings, override and date) and reuses the shopping plan above; `start > end` → `422 bad_range`. See `docs/milestones/03-kifli-order/02-shopping-plan-from-a-plan-range.md`.
 - `POST /api/shopping/cart` with the same body → it builds the plan (always with refresh), then calls `gateway.add_to_cart([(product_id, packs)])` for every line with `packs > 0`.
   - It returns `200 {"plan": ShoppingPlan, "added": [{"product_id", "packs"}], "checkout_url": str}`.
   - If Kifli isn't connected → `409 {"detail": "kifli_not_connected"}`. An empty plan → `400 {"detail": "nothing_to_order"}`.

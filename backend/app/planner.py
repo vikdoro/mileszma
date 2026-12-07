@@ -2,7 +2,10 @@
 
 import math
 
-from app.models import HomeItem, Ingredient, KifliProduct, Recipe, ShoppingLine, ShoppingPlan, ShoppingRequest, Use
+from app.models import (
+    DishWithoutIngredients, HomeItem, Ingredient, KifliProduct, PlanSlot, Recipe, ShoppingLine, ShoppingPlan,
+    ShoppingRequest, ShoppingSelection, Use,
+)
 from app.units import to_base
 
 TOLERANCE = 1e-9
@@ -56,7 +59,7 @@ def plan_shopping(recipes: dict[int, Recipe], req: ShoppingRequest) -> ShoppingP
                 products.setdefault(pid, ing.kifli_product)
                 uses.setdefault(pid, []).append(Use(
                     recipe_id=recipe.id, recipe_title=recipe.title, ingredient_name=ing.name,
-                    amount=amount, unit=unit))
+                    amount=amount, unit=unit, date=sel.date))
             else:
                 item = home.setdefault((ing.name.strip().lower(), unit), HomeItem(
                     name=ing.name.strip(), amount=None, unit=unit, recipe_titles=[]))
@@ -72,6 +75,31 @@ def plan_shopping(recipes: dict[int, Recipe], req: ShoppingRequest) -> ShoppingP
         home_items=sorted(home.values(), key=lambda h: h.name.lower()),
         total_cost=round(sum(l.cost for l in lines), 2),
     )
+
+
+def selections_from_slots(
+    slots: list[PlanSlot], dishes: dict[int, Recipe], meal_order: list[str],
+) -> tuple[list[ShoppingSelection], list[DishWithoutIngredients]]:
+    """Turn the placements in plan slots into shopping selections (range shopping)."""
+    position = {meal: pos for pos, meal in enumerate(meal_order)}
+    selections: list[ShoppingSelection] = []
+    empty_dates: dict[int, set] = {}
+    for slot in sorted((s for s in slots if s.meal in position), key=lambda s: (s.date, position[s.meal])):
+        if slot.not_cooking:
+            continue
+        for entry in slot.entries:
+            dish = dishes.get(entry.dish) if entry.dish is not None else None
+            if entry.leftover or dish is None:
+                continue
+            selections.append(ShoppingSelection(
+                recipe_id=dish.id, servings=entry.servings or dish.servings, ingredients=entry.ingredients,
+                date=slot.date))
+            if not (dish.ingredients if entry.ingredients is None else entry.ingredients):
+                empty_dates.setdefault(dish.id, set()).add(slot.date)
+    without = sorted(
+        (DishWithoutIngredients(dish_id=i, title=dishes[i].title, dates=sorted(d)) for i, d in empty_dates.items()),
+        key=lambda x: (x.dates[0], x.title))
+    return selections, without
 
 
 def _scaled(ing: Ingredient, scale: float) -> tuple[float | None, str | None]:

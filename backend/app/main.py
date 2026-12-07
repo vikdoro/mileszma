@@ -11,9 +11,9 @@ from app.db import InUseError, PlanRepo, RecipeRepo, SettingsError, SettingsRepo
 from app.kifli.gateway import KifliGateway, KifliNotConnected
 from app.models import (
     Ingredient, KifliProduct, PlanEntry, PlanSlot, PlanSlotIn, Recipe, RecipeIn, RecipeSummary, SettingItem, SettingItemsIn,
-    ShoppingPlan, ShoppingRequest,
+    RangeShoppingPlan, RangeShoppingRequest, ShoppingPlan, ShoppingRequest,
 )
-from app.planner import plan_shopping
+from app.planner import plan_shopping, selections_from_slots
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:5173")
@@ -172,6 +172,18 @@ def create_app(db_path: str, gateway: KifliGateway, today: Callable[[], date] = 
     @app.post("/api/shopping/plan")
     async def plan(req: ShoppingRequest) -> ShoppingPlan:
         return await _plan(req, req.refresh)
+
+    @app.post("/api/shopping/range/plan")
+    async def range_plan(req: RangeShoppingRequest) -> RangeShoppingPlan:
+        if req.start > req.end:
+            raise HTTPException(422, "bad_range")
+        slots = plan_repo.list_range(req.start, req.end)
+        dish_ids = [e.dish for s in slots for e in s.entries if e.dish is not None]
+        meal_order = [m.id for m in settings.list_meals()]
+        selections, without = selections_from_slots(slots, repo.get_many(dish_ids), meal_order)
+        shopping_plan = await _plan(
+            ShoppingRequest(selections=selections, pack_overrides=req.pack_overrides, refresh=req.refresh), req.refresh)
+        return RangeShoppingPlan(**shopping_plan.model_dump(), dishes_without_ingredients=without)
 
     @app.post("/api/shopping/cart")
     async def cart(req: ShoppingRequest) -> CartResult:

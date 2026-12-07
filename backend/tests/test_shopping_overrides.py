@@ -129,7 +129,7 @@ def test_api_plan_uses_override(client, tzatziki):
     assert eggs["required"] == pytest.approx(6)
     assert eggs["packs"] == 1
     assert eggs["uses"] == [{"recipe_id": tzatziki, "recipe_title": "Tzatziki", "ingredient_name": "Eggs",
-                             "amount": pytest.approx(6), "unit": "pcs"}]
+                             "amount": pytest.approx(6), "unit": "pcs", "date": None}]
     assert [(h["name"], h["amount"]) for h in data["home_items"]] == [("Garlic", pytest.approx(4))]
     assert data["total_cost"] == pytest.approx(EGGS.price)
 
