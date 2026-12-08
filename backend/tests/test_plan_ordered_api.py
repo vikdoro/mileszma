@@ -3,8 +3,6 @@
 See docs/milestones/03-kifli-order/03-ordered-markers-on-placements.md.
 """
 
-import json
-import sqlite3
 from datetime import date
 
 import pytest
@@ -12,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from app.main import create_app
 from tests.fakes import EGGS, FLOUR, YOGHURT, FakeGateway
+from tests.postgres import query
 
 TODAY = date(2026, 12, 10)
 DAY = "2026-12-12"
@@ -19,13 +18,13 @@ OTHER_DAY = "2026-12-13"
 PAST = "2026-12-01"
 
 
-def new_client(db_path) -> TestClient:
-    return TestClient(create_app(str(db_path), FakeGateway(), today=lambda: TODAY))
+def new_client(db_url) -> TestClient:
+    return TestClient(create_app(db_url, FakeGateway(), today=lambda: TODAY))
 
 
 @pytest.fixture
-def db(tmp_path):
-    return tmp_path / "ordered.db"
+def db(pg_url):
+    return pg_url
 
 
 @pytest.fixture
@@ -106,13 +105,8 @@ def mark_ordered(client, entries, day=DAY, meal="ebed"):
     return put_ok(client, {"entries": marked}, day, meal)
 
 
-def sql(db, query, params=()):
-    conn = sqlite3.connect(db)
-    try:
-        with conn:
-            return conn.execute(query, params).fetchall()
-    finally:
-        conn.close()
+def sql(db, statement, params=()):
+    return query(db, statement, params)
 
 
 # --- Reading and keeping the flag -----------------------------------------------------------
@@ -350,8 +344,8 @@ def test_deleting_a_dish_with_an_ordered_past_placement_keeps_history_unchanged(
     salata = make_dish(client, "Saláta")
     mark_ordered(client, [{"dish": tzatziki}, {"dish": salata}], day=PAST)
     assert client.delete(f"/api/recipes/{tzatziki}").status_code == 204
-    rows = sql(db, "SELECT date, meal_name, not_cooking, entries_json FROM plan_history")
-    assert [(d, m, nc, json.loads(e)) for d, m, nc, e in rows] == [
+    rows = sql(db, "SELECT date::text, meal_name, not_cooking, entries_json FROM plan_history")
+    assert rows == [
         (PAST, "Ebéd", 0, [{"dish": "Tzatziki", "leftover": False}])]
     assert get_range(client) == [slot([placement(salata, ordered=True)], day=PAST)]
 
@@ -362,68 +356,3 @@ def test_removing_the_cook_of_an_ordered_past_placement_keeps_it(client):
     mark_ordered(client, [{"dish": tzatziki, "cook": anna}], day=PAST)
     assert client.put("/api/settings/team", json=[{"id": "me", "name": "Én"}]).status_code == 200
     assert get_range(client) == [slot([placement(tzatziki, ordered=True)], day=PAST)]
-
-
-# --- Databases from before this feature -----------------------------------------------------
-
-# The milestone 2 schema of plan_entries (with ingredients_json, without ordered).
-M2_SCHEMA = """
-CREATE TABLE recipes (
-    id INTEGER PRIMARY KEY,
-    title TEXT NOT NULL,
-    servings INTEGER NOT NULL,
-    steps_json TEXT NOT NULL,
-    notes TEXT NOT NULL,
-    updated_at TEXT NOT NULL,
-    side TEXT NOT NULL DEFAULT 'none'
-);
-CREATE TABLE plan_slots (
-    date TEXT NOT NULL,
-    meal_id TEXT NOT NULL,
-    not_cooking INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY (date, meal_id)
-);
-CREATE TABLE plan_entries (
-    id INTEGER PRIMARY KEY,
-    date TEXT NOT NULL,
-    meal_id TEXT NOT NULL,
-    position INTEGER NOT NULL,
-    leftover INTEGER NOT NULL,
-    recipe_id INTEGER REFERENCES recipes(id) ON DELETE CASCADE,
-    servings INTEGER,
-    cook TEXT,
-    ingredients_json TEXT,
-    FOREIGN KEY (date, meal_id) REFERENCES plan_slots(date, meal_id) ON DELETE CASCADE
-);
-"""
-
-
-@pytest.fixture
-def old_db(tmp_path):
-    path = tmp_path / "old.db"
-    conn = sqlite3.connect(path)
-    conn.executescript(M2_SCHEMA)
-    conn.execute(
-        "INSERT INTO recipes (id, title, servings, steps_json, notes, updated_at, side)"
-        " VALUES (1, 'Gulyás', 4, '[]', '', '2026-11-01T10:00:00Z', 'none')")
-    conn.execute("INSERT INTO plan_slots (date, meal_id, not_cooking) VALUES (?, 'ebed', 0)", (DAY,))
-    conn.executemany(
-        "INSERT INTO plan_entries (date, meal_id, position, leftover, recipe_id, servings, cook, ingredients_json)"
-        " VALUES (?, 'ebed', ?, ?, ?, ?, NULL, ?)",
-        [(DAY, 0, 0, 1, 6, json.dumps([home("Só")])), (DAY, 1, 1, None, None, None)])
-    conn.commit()
-    conn.close()
-    return path
-
-
-def test_old_entries_read_back_not_ordered(old_db):
-    client = new_client(old_db)
-    assert get_range(client) == [slot([placement(1, servings=6, ingredients=[home("Só")]), leftover()])]
-
-
-def test_old_database_accepts_and_keeps_the_flag(old_db):
-    client = new_client(old_db)
-    r = put_ok(client, {"entries": [placement(1, servings=6, ingredients=[home("Só")], ordered=True), leftover()]})
-    expected = [slot([placement(1, servings=6, ingredients=[home("Só")], ordered=True), leftover()])]
-    assert [r] == expected
-    assert get_range(new_client(old_db)) == expected

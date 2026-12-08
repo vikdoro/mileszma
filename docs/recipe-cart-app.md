@@ -29,7 +29,7 @@ A personal web app for Viktor's own recipes. Every ingredient is marked either *
   - Multipacks: `"4 x 125 g"` and `"4x125 g"` → 500 g.
   - Leading and trailing whitespace is ignored. Anything else (`""`, `"1 csomag"`, `"kb. 1 kg"`) → `None`.
 
-### Recipes (stored in SQLite)
+### Recipes (stored in Postgres)
 
 Recipe shape (JSON, used by both the API and the frontend):
 
@@ -163,13 +163,13 @@ kifli/
       units.py             # Unit tables, to_base, PackSize, parse_textual_amount
       models.py            # pydantic: KifliProduct, Ingredient, RecipeIn, Recipe, RecipeSummary,
                            #   ShoppingSelection, ShoppingRequest, ShoppingLine, Use, HomeItem, ShoppingPlan
-      db.py                # RecipeRepo(path): list/get/create/update/delete over sqlite3 (stdlib)
+      db.py                # RecipeRepo, PlanRepo, SettingsRepo over Postgres via psycopg, with a connection pool
       planner.py           # plan_shopping(recipes: dict[int, Recipe], req: ShoppingRequest) -> ShoppingPlan
       kifli/
         gateway.py         # KifliGateway Protocol + KifliNotConnected
         mapping.py         # map_search_result(raw) / map_product_details(raw) / extract_checkout_url(raw)
         mcp_gateway.py     # real gateway: mcp SDK streamable HTTP + OAuthClientProvider
-      main.py              # create_app(db_path: str, gateway: KifliGateway | None) -> FastAPI, None = Kifli off; module-level `app` for uvicorn
+      main.py              # create_app(database_url: str, gateway: KifliGateway | None, today, current_household: Callable[[Request], int]) -> FastAPI, None = Kifli off; module-level `app` for uvicorn
     tests/                 # pytest; tests/fakes.py holds FakeGateway
   frontend/                # Vite + React 19 + TS, Tailwind v4 (default theme)
     package.json
@@ -203,7 +203,7 @@ class KifliGateway(Protocol):
 
 Methods raise `KifliNotConnected` when there's no valid token, and the API turns that into `409`.
 
-**Database**: two tables, `recipes(id INTEGER PK, title, servings, steps_json, notes, updated_at)` and `ingredients(id, recipe_id FK ON DELETE CASCADE, position, name, amount REAL NULL, unit NULL, source, kifli_product_json NULL)`. The database path comes from the env var `KIFLI_APP_DB` (default `backend/data/app.db`) and the schema is created on startup. Normal columns keep it easy to query. JSON holds the product copy because that shape belongs to Kifli.
+**Database**: Postgres, reached through the env var `DATABASE_URL` (default: the local Supabase database, `postgresql://postgres:postgres@127.0.0.1:54322/postgres`). The migrations in `supabase/migrations/` create and change the schema; the app never does. They list the tables. Normal columns keep it easy to query. JSON (`jsonb`) holds the product copy because that shape belongs to Kifli. Every dish, meal, team member, plan slot, entry and history row belongs to a household. The backend resolves the current household in one place (`current_household` in `create_app`, the fixed household 1 until accounts exist). Meal and team ids are unique within a household.
 
 **McpKifliGateway**:
 - Uses `mcp.client.streamable_http.streamable_http_client("https://mcp.kifli.hu/mcp", http_client=httpx2.AsyncClient(auth=OAuthClientProvider(...)))`. That's the mcp 2.x API; 1.x had `streamablehttp_client(url, auth=…)`.
@@ -260,7 +260,7 @@ Backend (pytest, `backend/tests/`):
   - overrides, including 0 and a shortfall;
   - home-item grouping and "to taste", cost totals, ordering, and an empty shopping plan.
 - `test_kifli_mapping.py`: real response samples captured from the live MCP server, mapped through search, details and checkout-link extraction.
-- `test_recipes_api.py`: CRUD, sorting, 404s and every validation rule, through `TestClient(create_app(tmp_db, FakeGateway()))`.
+- `test_recipes_api.py`: CRUD, sorting, 404s and every validation rule, through `TestClient(create_app(pg_url, FakeGateway()))`.
 - `test_shopping_api.py`: plan, a missing recipe, `refresh` taking the fake gateway's prices, `cart` calling `add_to_cart` with the right packs (and skipping 0), the checkout URL, `409` when disconnected, `400` when empty, and search/product/status endpoints using the fake.
 
 Frontend (Vitest + Testing Library + jsdom, `frontend/src/**/*.test.ts(x)`):

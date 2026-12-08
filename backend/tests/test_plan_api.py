@@ -10,13 +10,13 @@ from tests.fakes import FakeGateway
 DAY = "2026-12-07"
 
 
-def new_client(db_path) -> TestClient:
-    return TestClient(create_app(str(db_path), FakeGateway()))
+def new_client(db_url) -> TestClient:
+    return TestClient(create_app(db_url, FakeGateway()))
 
 
 @pytest.fixture
-def db(tmp_path):
-    return tmp_path / "plan.db"
+def db(pg_url):
+    return pg_url
 
 
 @pytest.fixture

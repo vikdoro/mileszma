@@ -6,3 +6,5 @@ __pycache__/
 backend/data/
 .DS_Store
 *.tsbuildinfo
+supabase/.temp/
+supabase/.branches/

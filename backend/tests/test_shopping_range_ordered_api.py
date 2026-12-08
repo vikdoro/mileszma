@@ -18,8 +18,8 @@ D1, D2, D3 = "2026-12-07", "2026-12-08", "2026-12-09"
 
 
 @pytest.fixture
-def client(tmp_path):
-    return TestClient(create_app(str(tmp_path / "range-ordered.db"), FakeGateway()))
+def client(pg_url):
+    return TestClient(create_app(pg_url, FakeGateway()))
 
 
 # --- Helpers --------------------------------------------------------------------------------
@@ -201,21 +201,17 @@ def test_include_ordered_shops_both(client, tzatziki, pogacsa):
     assert data["skipped_ordered"] == []
 
 
-def test_include_ordered_matches_plan_without_any_marker(tmp_path, client, tzatziki, pogacsa):
+def test_include_ordered_matches_plan_without_any_marker(client, tzatziki, pogacsa):
     put_ordered(client, D1, "ebed", placement(tzatziki))
     put_slot(client, D1, "vacsora", placement(tzatziki, servings=6))
     put_ordered(client, D2, "ebed", placement(pogacsa, servings=2))
     with_ordered = range_plan(client, include_ordered=True)
 
-    fresh = TestClient(create_app(str(tmp_path / "unmarked.db"), FakeGateway()))
-    t = make_dish(fresh, "Tzatziki", 4, [kifli("Joghurt", YOGHURT, 200, "g"), kifli("Tojás", EGGS, 2, "pcs"),
-                                         home("Só")])
-    p = make_dish(fresh, "Pogácsa", 4, [kifli("Liszt", FLOUR, 500, "g")])
-    assert (t, p) == (tzatziki, pogacsa)
-    put_slot(fresh, D1, "ebed", placement(t))
-    put_slot(fresh, D1, "vacsora", placement(t, servings=6))
-    put_slot(fresh, D2, "ebed", placement(p, servings=2))
-    assert with_ordered == range_plan(fresh)
+    # The same plan with no markers: saving a slot without ordered clears them.
+    put_slot(client, D1, "ebed", placement(tzatziki))
+    put_slot(client, D2, "ebed", placement(pogacsa, servings=2))
+    assert range_plan(client)["skipped_ordered"] == []
+    assert with_ordered == range_plan(client)
 
 
 @pytest.mark.parametrize("extra", [{}, {"include_ordered": False}])
@@ -244,8 +240,8 @@ def test_everything_ordered_gives_empty_plan_with_skipped_list(client, tzatziki,
     }
 
 
-def test_everything_ordered_needs_no_kifli(tmp_path):
-    client = TestClient(create_app(str(tmp_path / "off.db"), FakeGateway(connected=False)))
+def test_everything_ordered_needs_no_kifli(pg_url):
+    client = TestClient(create_app(pg_url, FakeGateway(connected=False)))
     dish = make_dish(client, "Tzatziki", 4, [kifli("Joghurt", YOGHURT, 200, "g")])
     put_ordered(client, D1, "ebed", placement(dish))
     data = range_plan(client, refresh=True)

@@ -85,10 +85,10 @@ def test_title_trimmed(client):
     assert r.json()["title"] == "Tzatziki"
 
 
-def test_persists_across_app_instances(tmp_path, gateway):
+def test_persists_across_app_instances(pg_url, gateway):
     from fastapi.testclient import TestClient
     from app.main import create_app
-    db = str(tmp_path / "p.db")
+    db = pg_url
     rid = TestClient(create_app(db, gateway)).post("/api/recipes", json=tzatziki()).json()["id"]
     assert TestClient(create_app(db, gateway)).get(f"/api/recipes/{rid}").status_code == 200
 
