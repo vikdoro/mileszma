@@ -65,7 +65,17 @@ Connection URL: `postgresql://postgres:postgres@127.0.0.1:54322/postgres`. The m
 
 The data belongs to households; until sign-in exists the app uses the fixed household 1, which holds everything from before households.
 
-The old `backend/data/app.db` is no longer read; a later feature imports it.
+With OrbStack, `docker.expose_ports_to_lan` is on by default, so while Supabase runs, Docker publishes the database on `0.0.0.0:54322` with the password `postgres`, reachable from the local network. Before importing real data, turn it off with `orb config set docker.expose_ports_to_lan false`, then restart Supabase. The connection URL stays as above (`127.0.0.1`).
+
+#### Importing old data
+
+The app no longer reads `backend/data/app.db`, the file from when it stored its data in SQLite. A one-off command copies such a file into one household: its dishes, plan, plan history, meals and team. With Supabase running, from `backend/`:
+
+```sh
+uv run python -m tools.import_sqlite data/app.db --household 1
+```
+
+The household given with `--household` must exist and have no dishes or plan yet; the file's meals and team replace the ones it has. It either imports everything or nothing, and never changes the SQLite file. Dishes get new ids. It writes to the local database unless `DATABASE_URL` names another one. Stop the app while it runs.
 
 ## Tests
 

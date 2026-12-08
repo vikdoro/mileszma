@@ -10,7 +10,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel
 
-from app.db import InUseError, PlanRepo, RecipeRepo, SettingsError, SettingsRepo
+from app.db import DEFAULT_DATABASE_URL, InUseError, PlanRepo, RecipeRepo, SettingsError, SettingsRepo
 from app.kifli.gateway import KifliGateway, KifliNotConnected
 from app.models import (
     Ingredient, KifliProduct, PlanEntry, PlanEntryIn, PlanSlot, PlanSlotIn, Recipe, RecipeIn, RecipeSummary, SettingItem, SettingItemsIn,
@@ -20,8 +20,6 @@ from app.models import (
 from app.planner import plan_shopping, selections_from_slots
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
-# The local database started by `supabase start`.
-DEFAULT_DATABASE_URL = "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
 FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:5173")
 # Seeded by the households migration.
 FIXED_HOUSEHOLD_ID = 1

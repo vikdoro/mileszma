@@ -46,7 +46,7 @@ Depends on: 2.
 
 ## 4. Import of the SQLite data
 
-Status: todo
+Status: done
 
 A one-off command copies an `app.db` file into Postgres as one household.
 

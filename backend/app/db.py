@@ -22,6 +22,9 @@ from app.models import (
 
 _INGREDIENTS = TypeAdapter(list[Ingredient])
 
+# The local database started by `supabase start`.
+DEFAULT_DATABASE_URL = "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+
 DEFAULT_MEALS = [
     SettingItem(id="reggeli", name="Reggeli"),
     SettingItem(id="tizorai", name="Tízórai"),
