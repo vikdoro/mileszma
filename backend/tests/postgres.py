@@ -4,7 +4,8 @@ Once per test session a template database is created empty and brought to the cu
 Supabase CLI (`supabase migration up`). From it:
 
 - one shared database is cloned for the session; before every test that uses it, every table in its
-  `public` schema is emptied and its identities restarted (fast: a few milliseconds);
+  `public` schema is emptied and its identities restarted, and the fixed household the migrations
+  seed is put back (fast: a few milliseconds);
 - a test that changes the schema, grants or migration history asks for a database of its own instead,
   cloned from the template and dropped afterwards (slow: about a quarter of a second).
 """
@@ -19,6 +20,8 @@ from urllib.parse import urlsplit, urlunsplit
 ADMIN_URL = os.environ.get("TEST_DATABASE_URL", "postgresql://postgres:postgres@127.0.0.1:54322/postgres")
 SUPABASE = os.environ.get("SUPABASE_BIN", "supabase")
 REPO_ROOT = Path(__file__).resolve().parents[2]
+# Seeded by the households migration; owns every row from before it. See docs/milestones/05-database/03-households.md.
+FIXED_HOUSEHOLD_ID = 1
 
 
 def url_for(dbname: str) -> str:
@@ -39,10 +42,13 @@ def connect(url: str):
         ) from e
 
 
-def run_migrations(url: str) -> subprocess.CompletedProcess:
-    """The migrate command, pointed at one database. Raises on a non-zero exit."""
+def run_migrations(url: str, workdir: Path = REPO_ROOT) -> subprocess.CompletedProcess:
+    """The migrate command, pointed at one database. Raises on a non-zero exit.
+
+    `workdir` holds `supabase/migrations/`; the repo's by default.
+    """
     result = subprocess.run(
-        [SUPABASE, "migration", "up", f"--remote={url}", "--workdir", str(REPO_ROOT)],
+        [SUPABASE, "migration", "up", f"--remote={url}", "--workdir", str(workdir)],
         stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120,
     )
     if result.returncode != 0:
@@ -77,7 +83,8 @@ _reset_connections: dict[str, object] = {}
 
 
 def empty_public_tables(url: str) -> None:
-    """Empty every table in `public` and restart its identities, as if just migrated.
+    """Empty every table in `public` and restart its identities, then put back the fixed household:
+    as if just migrated.
 
     Fails (lock_timeout) instead of hanging when another connection still holds a table, e.g. a
     connection left open in a transaction by the code under test.
@@ -88,12 +95,15 @@ def empty_public_tables(url: str) -> None:
     if conn is None or conn.closed:
         conn = _reset_connections[url] = connect(url)
         conn.execute("SET lock_timeout = '5s'")
-    tables = [
-        sql.Identifier("public", row[0])
-        for row in conn.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
-    ]
-    if tables:
-        conn.execute(sql.SQL("TRUNCATE {} RESTART IDENTITY CASCADE").format(sql.SQL(", ").join(tables)))  # nosemgrep
+    names = [row[0] for row in conn.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")]
+    tables = [sql.Identifier("public", name) for name in names]
+    with conn.transaction():
+        if tables:
+            conn.execute(sql.SQL("TRUNCATE {} RESTART IDENTITY CASCADE").format(sql.SQL(", ").join(tables)))  # nosemgrep
+        if "households" in names:
+            # Restarted identity: the first household is the fixed one, as after the migration.
+            seeded = conn.execute("INSERT INTO households DEFAULT VALUES RETURNING id").fetchone()[0]
+            assert seeded == FIXED_HOUSEHOLD_ID, seeded
 
 
 def close_reset_connection(url: str) -> None:

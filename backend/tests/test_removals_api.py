@@ -146,8 +146,10 @@ def test_several_blocked_meals_in_setting_order_with_stored_names(client, db):
 
 def test_empty_slot_row_does_not_block(client, db):
     # Deleting a dish now removes the slots it empties (M2 feature 3), so an empty row is made directly.
-    query(db, "INSERT INTO plan_slots (date, meal_id, not_cooking) VALUES (%s, 'ebed', false)", (LATER,))
-    query(db, "INSERT INTO plan_slots (date, meal_id, not_cooking) VALUES (%s, 'ebed', false)", (PAST,))
+    query(db, "INSERT INTO plan_slots (household_id, date, meal_id, not_cooking) VALUES (1, %s, 'ebed', false)",
+          (LATER,))
+    query(db, "INSERT INTO plan_slots (household_id, date, meal_id, not_cooking) VALUES (1, %s, 'ebed', false)",
+          (PAST,))
 
     r = client.put("/api/settings/meals", json=meals_without(client, "ebed"))
     assert r.status_code == 200
@@ -218,7 +220,7 @@ def test_history_table_exists_on_fresh_database(client, db):
     cols = [row[0] for row in query(
         db, "SELECT column_name FROM information_schema.columns"
             " WHERE table_schema = 'public' AND table_name = 'plan_history' ORDER BY ordinal_position")]
-    assert cols == ["id", "date", "meal_name", "not_cooking", "entries_json"]
+    assert cols == ["id", "date", "meal_name", "not_cooking", "entries_json", "household_id"]
 
 
 # --- Meals: dishes --------------------------------------------------------------------------

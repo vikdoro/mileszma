@@ -16,6 +16,7 @@ from app.main import create_app
 from app.models import Ingredient, PlanEntry, PlanSlot, Recipe
 from app.planner import selections_from_slots
 from tests.fakes import EGGS, FLOUR, YOGHURT, FakeGateway, product
+from tests.postgres import FIXED_HOUSEHOLD_ID
 
 URL = "/api/shopping/range/cart"
 D1, D2, D3 = "2026-12-07", "2026-12-08", "2026-12-09"
@@ -490,14 +491,14 @@ def test_hand_picked_cart_marks_nothing(client, gateway, tzatziki):
 def test_mark_ordered_repo_method(db_path, client, tzatziki, pogacsa):
     put_slot(client, D1, "ebed", leftover(tzatziki), placement(tzatziki), placement(pogacsa))
     put_slot(client, D2, "ebed", placement(tzatziki))
-    PlanRepo(db_path).mark_ordered([(dt.date(2026, 12, 7), "ebed", tzatziki)])
+    PlanRepo(db_path).mark_ordered(FIXED_HOUSEHOLD_ID, [(dt.date(2026, 12, 7), "ebed", tzatziki)])
     assert flags(client) == {
         (D1, "ebed", tzatziki, True): False,
         (D1, "ebed", tzatziki, False): True,
         (D1, "ebed", pogacsa, False): False,
         (D2, "ebed", tzatziki, False): False,
     }
-    PlanRepo(db_path).mark_ordered([])  # no keys: nothing happens
+    PlanRepo(db_path).mark_ordered(FIXED_HOUSEHOLD_ID, [])  # no keys: nothing happens
     assert sum(flags(client).values()) == 1
 
 

@@ -1,4 +1,7 @@
-"""The Postgres schema built by supabase/migrations/. See docs/milestones/05-database/01-local-supabase-and-migrations.md."""
+"""The Postgres schema built by supabase/migrations/.
+
+Specs: docs/milestones/05-database/01-local-supabase-and-migrations.md, 03-households.md (households).
+"""
 
 import pytest
 
@@ -6,12 +9,16 @@ from tests import postgres
 
 MIGRATIONS_DIR = postgres.REPO_ROOT / "supabase" / "migrations"
 
-TABLES = {"recipes", "recipe_meals", "ingredients", "meals", "team", "plan_slots", "plan_entries", "plan_history"}
+TABLES = {"households", "recipes", "recipe_meals", "ingredients", "meals", "team", "plan_slots", "plan_entries", "plan_history"}
 
 # table -> column -> (data_type, nullable)
 COLUMNS = {
+    "households": {
+        "id": ("bigint", False),
+    },
     "recipes": {
         "id": ("bigint", False),
+        "household_id": ("bigint", False),
         "title": ("text", False),
         "servings": ("integer", False),
         "steps_json": ("jsonb", False),
@@ -35,22 +42,26 @@ COLUMNS = {
         "kifli_product_json": ("jsonb", True),
     },
     "meals": {
+        "household_id": ("bigint", False),
         "id": ("text", False),
         "position": ("integer", False),
         "name": ("text", False),
     },
     "team": {
+        "household_id": ("bigint", False),
         "id": ("text", False),
         "position": ("integer", False),
         "name": ("text", False),
     },
     "plan_slots": {
+        "household_id": ("bigint", False),
         "date": ("date", False),
         "meal_id": ("text", False),
         "not_cooking": ("boolean", False),
     },
     "plan_entries": {
         "id": ("bigint", False),
+        "household_id": ("bigint", False),
         "date": ("date", False),
         "meal_id": ("text", False),
         "position": ("integer", False),
@@ -63,6 +74,7 @@ COLUMNS = {
     },
     "plan_history": {
         "id": ("bigint", False),
+        "household_id": ("bigint", False),
         "date": ("date", False),
         "meal_name": ("text", False),
         "not_cooking": ("boolean", False),
@@ -70,16 +82,17 @@ COLUMNS = {
     },
 }
 
-IDENTITY_COLUMNS = {("recipes", "id"), ("ingredients", "id"), ("plan_entries", "id"), ("plan_history", "id")}
+IDENTITY_COLUMNS = {("households", "id"), ("recipes", "id"), ("ingredients", "id"), ("plan_entries", "id"), ("plan_history", "id")}
 DEFAULTED_COLUMNS = {("recipes", "side"), ("plan_slots", "not_cooking"), ("plan_entries", "ordered")}
 
 PRIMARY_KEYS = {
+    "households": ["id"],
     "recipes": ["id"],
     "recipe_meals": ["recipe_id", "meal_id"],
     "ingredients": ["id"],
-    "meals": ["id"],
-    "team": ["id"],
-    "plan_slots": ["date", "meal_id"],
+    "meals": ["household_id", "id"],
+    "team": ["household_id", "id"],
+    "plan_slots": ["household_id", "date", "meal_id"],
     "plan_entries": ["id"],
     "plan_history": ["id"],
 }
@@ -88,15 +101,26 @@ PRIMARY_KEYS = {
 FOREIGN_KEYS = {
     ("recipe_meals", ("recipe_id",), "recipes", ("id",)),
     ("ingredients", ("recipe_id",), "recipes", ("id",)),
-    ("plan_entries", ("recipe_id",), "recipes", ("id",)),
-    ("plan_entries", ("date", "meal_id"), "plan_slots", ("date", "meal_id")),
+    ("plan_entries", ("household_id", "recipe_id"), "recipes", ("household_id", "id")),
+    ("plan_entries", ("household_id", "date", "meal_id"), "plan_slots", ("household_id", "date", "meal_id")),
+    ("recipes", ("household_id",), "households", ("id",)),
+    ("meals", ("household_id",), "households", ("id",)),
+    ("team", ("household_id",), "households", ("id",)),
+    ("plan_slots", ("household_id",), "households", ("id",)),
+    ("plan_history", ("household_id",), "households", ("id",)),
 }
 
 # index name -> (table, columns); the indexes besides primary keys
 INDEXES = {
     "ingredients_recipe": ("ingredients", ["recipe_id", "position"]),
-    "plan_entries_slot": ("plan_entries", ["date", "meal_id", "position"]),
+    "plan_entries_slot": ("plan_entries", ["household_id", "date", "meal_id", "position"]),
+    "recipes_household_id_id_key": ("recipes", ["household_id", "id"]),
+    "plan_history_household": ("plan_history", ["household_id", "date"]),
 }
+
+# The household every row that existed before the households migration belongs to, and the one
+# the app uses until milestone 6.
+FIXED = postgres.FIXED_HOUSEHOLD_ID
 
 
 def _connect(url):
@@ -136,12 +160,16 @@ def _schema_snapshot(conn) -> dict:
     }
 
 
-def _insert_recipe(conn, title="Gulyás") -> int:
+def _insert_recipe(conn, title="Gulyás", household=FIXED) -> int:
     return conn.execute(
-        "INSERT INTO recipes (title, servings, steps_json, notes, updated_at)"
-        " VALUES (%s, 4, '[\"Főzd meg\"]', '', now()) RETURNING id",
-        (title,),
+        "INSERT INTO recipes (household_id, title, servings, steps_json, notes, updated_at)"
+        " VALUES (%s, %s, 4, '[\"Főzd meg\"]', '', now()) RETURNING id",
+        (household, title),
     ).fetchone()[0]
+
+
+def _new_household(conn) -> int:
+    return conn.execute("INSERT INTO households DEFAULT VALUES RETURNING id").fetchone()[0]
 
 
 # --- The schema -------------------------------------------------------------
@@ -241,10 +269,10 @@ def test_migration_history_lists_every_migration_file(pg_url):
 def test_defaults(pg_url):
     with _connect(pg_url) as conn:
         recipe = _insert_recipe(conn)
-        conn.execute("INSERT INTO plan_slots (date, meal_id) VALUES ('2026-12-07', 'ebed')")
+        conn.execute("INSERT INTO plan_slots (household_id, date, meal_id) VALUES (1, '2026-12-07', 'ebed')")
         conn.execute(
-            "INSERT INTO plan_entries (date, meal_id, position, leftover, recipe_id)"
-            " VALUES ('2026-12-07', 'ebed', 0, false, %s)",
+            "INSERT INTO plan_entries (household_id, date, meal_id, position, leftover, recipe_id)"
+            " VALUES (1, '2026-12-07', 'ebed', 0, false, %s)",
             (recipe,),
         )
         assert conn.execute("SELECT side FROM recipes").fetchone()[0] == "none"
@@ -262,10 +290,10 @@ def test_deleting_a_recipe_removes_its_ingredients_meals_and_placements(pg_url):
             (recipe, other),
         )
         conn.execute("INSERT INTO recipe_meals (recipe_id, position, meal_id) VALUES (%s, 0, 'ebed')", (recipe,))
-        conn.execute("INSERT INTO plan_slots (date, meal_id) VALUES ('2026-12-07', 'ebed')")
+        conn.execute("INSERT INTO plan_slots (household_id, date, meal_id) VALUES (1, '2026-12-07', 'ebed')")
         conn.execute(
-            "INSERT INTO plan_entries (date, meal_id, position, leftover, recipe_id)"
-            " VALUES ('2026-12-07', 'ebed', 0, false, %s), ('2026-12-07', 'ebed', 1, false, %s)",
+            "INSERT INTO plan_entries (household_id, date, meal_id, position, leftover, recipe_id)"
+            " VALUES (1, '2026-12-07', 'ebed', 0, false, %s), (1, '2026-12-07', 'ebed', 1, false, %s)",
             (recipe, other),
         )
         conn.execute("DELETE FROM recipes WHERE id = %s", (recipe,))
@@ -276,10 +304,10 @@ def test_deleting_a_recipe_removes_its_ingredients_meals_and_placements(pg_url):
 
 def test_deleting_a_slot_removes_its_entries(pg_url):
     with _connect(pg_url) as conn:
-        conn.execute("INSERT INTO plan_slots (date, meal_id) VALUES ('2026-12-07', 'ebed'), ('2026-12-08', 'ebed')")
+        conn.execute("INSERT INTO plan_slots (household_id, date, meal_id) VALUES (1, '2026-12-07', 'ebed'), (1, '2026-12-08', 'ebed')")
         conn.execute(
-            "INSERT INTO plan_entries (date, meal_id, position, leftover)"
-            " VALUES ('2026-12-07', 'ebed', 0, true), ('2026-12-08', 'ebed', 0, true)"
+            "INSERT INTO plan_entries (household_id, date, meal_id, position, leftover)"
+            " VALUES (1, '2026-12-07', 'ebed', 0, true), (1, '2026-12-08', 'ebed', 0, true)"
         )
         conn.execute("DELETE FROM plan_slots WHERE date = '2026-12-07'")
         assert conn.execute("SELECT date::text FROM plan_entries").fetchall() == [("2026-12-08",)]
@@ -291,7 +319,8 @@ def test_an_entry_needs_its_slot(pg_url):
     with _connect(pg_url) as conn:
         with pytest.raises(psycopg.errors.ForeignKeyViolation):
             conn.execute(
-                "INSERT INTO plan_entries (date, meal_id, position, leftover) VALUES ('2026-12-07', 'ebed', 0, true)"
+                "INSERT INTO plan_entries (household_id, date, meal_id, position, leftover)"
+                " VALUES (1, '2026-12-07', 'ebed', 0, true)"
             )
 
 
@@ -303,6 +332,162 @@ def test_a_recipe_lists_a_meal_once(pg_url):
         conn.execute("INSERT INTO recipe_meals (recipe_id, position, meal_id) VALUES (%s, 0, 'ebed')", (recipe,))
         with pytest.raises(psycopg.errors.UniqueViolation):
             conn.execute("INSERT INTO recipe_meals (recipe_id, position, meal_id) VALUES (%s, 1, 'ebed')", (recipe,))
+
+
+# --- Households --------------------------------------------------------------
+
+
+def test_a_migrated_database_holds_only_the_fixed_household(pg_fresh_url):
+    with _connect(pg_fresh_url) as conn:
+        assert conn.execute("SELECT id FROM households").fetchall() == [(FIXED,)]
+        # The identity continues after the fixed household instead of handing out its id again.
+        assert _new_household(conn) == FIXED + 1
+
+
+def test_household_id_has_no_default(pg_url):
+    import psycopg
+
+    with _connect(pg_url) as conn:
+        with pytest.raises(psycopg.errors.NotNullViolation):
+            conn.execute(
+                "INSERT INTO recipes (title, servings, steps_json, notes, updated_at) VALUES ('x', 1, '[]', '', now())")
+
+
+def test_two_households_hold_the_same_meal_team_and_slot_ids(pg_url):
+    import psycopg
+
+    with _connect(pg_url) as conn:
+        other = _new_household(conn)
+        for household in (FIXED, other):
+            conn.execute("INSERT INTO meals (household_id, id, position, name) VALUES (%s, 'ebed', 0, 'Ebéd')",
+                         (household,))
+            conn.execute("INSERT INTO team (household_id, id, position, name) VALUES (%s, 'me', 0, 'Én')",
+                         (household,))
+            conn.execute("INSERT INTO plan_slots (household_id, date, meal_id) VALUES (%s, '2026-12-07', 'ebed')",
+                         (household,))
+        assert _count(conn, "meals") == 2
+        with pytest.raises(psycopg.errors.UniqueViolation):
+            conn.execute("INSERT INTO meals (household_id, id, position, name) VALUES (%s, 'ebed', 1, 'Ebéd')",
+                         (other,))
+
+
+def test_an_entry_cannot_place_another_households_dish(pg_url):
+    import psycopg
+
+    with _connect(pg_url) as conn:
+        other = _new_household(conn)
+        theirs = _insert_recipe(conn, household=other)
+        conn.execute("INSERT INTO plan_slots (household_id, date, meal_id) VALUES (1, '2026-12-07', 'ebed')")
+        with pytest.raises(psycopg.errors.ForeignKeyViolation):
+            conn.execute(
+                "INSERT INTO plan_entries (household_id, date, meal_id, position, leftover, recipe_id)"
+                " VALUES (1, '2026-12-07', 'ebed', 0, false, %s)",
+                (theirs,),
+            )
+
+
+def test_an_entry_needs_a_slot_of_its_own_household(pg_url):
+    import psycopg
+
+    with _connect(pg_url) as conn:
+        other = _new_household(conn)
+        conn.execute("INSERT INTO plan_slots (household_id, date, meal_id) VALUES (%s, '2026-12-07', 'ebed')",
+                     (other,))
+        with pytest.raises(psycopg.errors.ForeignKeyViolation):
+            conn.execute(
+                "INSERT INTO plan_entries (household_id, date, meal_id, position, leftover)"
+                " VALUES (1, '2026-12-07', 'ebed', 0, true)"
+            )
+
+
+def _fill_household(conn, household: int, title: str) -> int:
+    recipe = _insert_recipe(conn, title, household)
+    conn.execute("INSERT INTO ingredients (recipe_id, position, name, source) VALUES (%s, 0, 'hagyma', 'home')",
+                 (recipe,))
+    conn.execute("INSERT INTO recipe_meals (recipe_id, position, meal_id) VALUES (%s, 0, 'ebed')", (recipe,))
+    conn.execute("INSERT INTO meals (household_id, id, position, name) VALUES (%s, 'ebed', 0, 'Ebéd')", (household,))
+    conn.execute("INSERT INTO team (household_id, id, position, name) VALUES (%s, 'me', 0, 'Én')", (household,))
+    conn.execute("INSERT INTO plan_slots (household_id, date, meal_id) VALUES (%s, '2026-12-07', 'ebed')",
+                 (household,))
+    conn.execute(
+        "INSERT INTO plan_entries (household_id, date, meal_id, position, leftover, recipe_id)"
+        " VALUES (%s, '2026-12-07', 'ebed', 0, false, %s)",
+        (household, recipe),
+    )
+    conn.execute(
+        "INSERT INTO plan_history (household_id, date, meal_name, not_cooking, entries_json)"
+        " VALUES (%s, '2026-12-01', 'Ebéd', false, '[]')",
+        (household,),
+    )
+    return recipe
+
+
+def test_deleting_a_household_removes_its_data_and_nothing_else(pg_url):
+    """Milestone 6 deletes an account's household with everything in it."""
+    with _connect(pg_url) as conn:
+        other = _new_household(conn)
+        ours = _fill_household(conn, FIXED, "Gulyás")
+        _fill_household(conn, other, "Pörkölt")
+        conn.execute("DELETE FROM households WHERE id = %s", (other,))
+        assert conn.execute("SELECT id FROM recipes").fetchall() == [(ours,)]
+        assert conn.execute("SELECT recipe_id FROM ingredients").fetchall() == [(ours,)]
+        assert conn.execute("SELECT recipe_id FROM recipe_meals").fetchall() == [(ours,)]
+        for table in ("meals", "team", "plan_slots", "plan_entries", "plan_history"):
+            rows = conn.execute(f"SELECT DISTINCT household_id FROM {table}").fetchall()  # nosemgrep
+            assert rows == [(FIXED,)], table
+
+
+def test_rows_from_before_the_households_migration_belong_to_the_fixed_household(tmp_path):
+    """A database migrated with only the first migration, holding data, is brought up to date by the CLI."""
+    import shutil
+
+    files = sorted(MIGRATIONS_DIR.glob("*.sql"))
+    assert len(files) >= 2, "the households migration is missing"
+    first = tmp_path / "supabase" / "migrations"
+    first.mkdir(parents=True)
+    shutil.copy(files[0], first)
+    shutil.copy(postgres.REPO_ROOT / "supabase" / "config.jsonc", tmp_path / "supabase")
+
+    name = postgres.new_name("kifli_test_upgrade")
+    postgres.create_database(name)
+    url = postgres.url_for(name)
+    try:
+        postgres.run_migrations(url, workdir=tmp_path)
+        with _connect(url) as conn:
+            recipe = conn.execute(
+                "INSERT INTO recipes (title, servings, steps_json, notes, updated_at)"
+                " VALUES ('Gulyás', 4, '[]', '', now()) RETURNING id"
+            ).fetchone()[0]
+            conn.execute("INSERT INTO ingredients (recipe_id, position, name, source) VALUES (%s, 0, 'hús', 'home')",
+                         (recipe,))
+            conn.execute("INSERT INTO recipe_meals (recipe_id, position, meal_id) VALUES (%s, 0, 'ebed')", (recipe,))
+            conn.execute("INSERT INTO meals (id, position, name) VALUES ('ebed', 0, 'Ebéd')")
+            conn.execute("INSERT INTO team (id, position, name) VALUES ('me', 0, 'Én')")
+            conn.execute("INSERT INTO plan_slots (date, meal_id) VALUES ('2026-12-07', 'ebed')")
+            conn.execute(
+                "INSERT INTO plan_entries (date, meal_id, position, leftover, recipe_id)"
+                " VALUES ('2026-12-07', 'ebed', 0, false, %s)",
+                (recipe,),
+            )
+            conn.execute(
+                "INSERT INTO plan_history (date, meal_name, not_cooking, entries_json)"
+                " VALUES ('2026-12-01', 'Ebéd', false, '[]')"
+            )
+
+        postgres.run_migrations(url)
+
+        with _connect(url) as conn:
+            assert conn.execute("SELECT id FROM households").fetchall() == [(FIXED,)]
+            for table in ("recipes", "meals", "team", "plan_slots", "plan_entries", "plan_history"):
+                rows = conn.execute(f"SELECT household_id, count(*) FROM {table} GROUP BY 1").fetchall()  # nosemgrep
+                assert rows == [(FIXED, 1)], table
+            assert conn.execute("SELECT recipe_id FROM ingredients").fetchall() == [(recipe,)]
+            assert _new_household(conn) == FIXED + 1
+            versions = [r[0] for r in conn.execute(
+                "SELECT version FROM supabase_migrations.schema_migrations ORDER BY version")]
+            assert versions == [f.name.split("_", 1)[0] for f in files]
+    finally:
+        postgres.drop_database(name)
 
 
 # --- Row level security ------------------------------------------------------
@@ -330,7 +515,7 @@ def test_supabase_api_roles_read_and_write_nothing_even_when_granted(pg_fresh_ur
 
     with _connect(pg_fresh_url) as conn:
         recipe = _insert_recipe(conn)
-        conn.execute("INSERT INTO meals (id, position, name) VALUES ('ebed', 0, 'Ebéd')")
+        conn.execute("INSERT INTO meals (household_id, id, position, name) VALUES (1, 'ebed', 0, 'Ebéd')")
         conn.execute(sql.SQL("GRANT ALL ON ALL TABLES IN SCHEMA public TO {}").format(sql.Identifier(role)))  # nosemgrep
         conn.execute(sql.SQL("SET ROLE {}").format(sql.Identifier(role)))  # nosemgrep
         for table in sorted(TABLES):
@@ -338,7 +523,7 @@ def test_supabase_api_roles_read_and_write_nothing_even_when_granted(pg_fresh_ur
         assert conn.execute("UPDATE recipes SET title = 'x' WHERE id = %s", (recipe,)).rowcount == 0
         assert conn.execute("DELETE FROM meals").rowcount == 0
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
-            conn.execute("INSERT INTO team (id, position, name) VALUES ('me', 0, 'Én')")
+            conn.execute("INSERT INTO team (household_id, id, position, name) VALUES (1, 'me', 0, 'Én')")
         conn.execute("RESET ROLE")
         assert conn.execute("SELECT title FROM recipes").fetchall() == [("Gulyás",)]
         assert conn.execute("SELECT count(*) FROM meals").fetchone()[0] == 1
@@ -366,11 +551,14 @@ def test_running_the_migrations_again_changes_nothing(pg_fresh_url):
 
 @pytest.mark.parametrize("run", [1, 2])
 def test_each_test_starts_from_empty_tables(pg_url, run):
+    """Empty apart from the fixed household, which the migration seeds and the reset puts back."""
     with _connect(pg_url) as conn:
-        for table in sorted(TABLES):
+        for table in sorted(TABLES - {"households"}):
             assert _count(conn, table) == 0, table
+        assert conn.execute("SELECT id FROM households").fetchall() == [(FIXED,)]
         assert _insert_recipe(conn) == 1
-        conn.execute("INSERT INTO meals (id, position, name) VALUES ('ebed', 0, 'Ebéd')")
+        assert _new_household(conn) == FIXED + 1
+        conn.execute("INSERT INTO meals (household_id, id, position, name) VALUES (1, 'ebed', 0, 'Ebéd')")
 
 
 def test_a_fresh_database_is_migrated_and_separate(pg_url, pg_fresh_url):

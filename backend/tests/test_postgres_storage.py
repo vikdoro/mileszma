@@ -198,8 +198,8 @@ def test_updated_at_is_stored_as_the_save_time(client, pg_url):
 def test_updated_at_is_shown_in_utc_whole_seconds_whatever_the_session_time_zone(pg_url):
     (rid,), = query(
         pg_url,
-        "INSERT INTO recipes (title, servings, steps_json, notes, updated_at)"
-        " VALUES ('Gulyás', 4, '[]', '', '2026-12-01T10:00:00.750+02:00') RETURNING id")
+        "INSERT INTO recipes (household_id, title, servings, steps_json, notes, updated_at)"
+        " VALUES (1, 'Gulyás', 4, '[]', '', '2026-12-01T10:00:00.750+02:00') RETURNING id")
 
     # The same database, with the connection's time zone set by the URL.
     client = TestClient(create_app(pg_url + "?options=-c%20TimeZone%3DAmerica/New_York", None))

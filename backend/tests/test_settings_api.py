@@ -38,8 +38,8 @@ def test_fresh_database_defaults(client):
 def test_database_with_dishes_but_no_settings_gets_defaults_and_keeps_dishes(pg_url):
     (rid,), = query(
         pg_url,
-        "INSERT INTO recipes (title, servings, steps_json, notes, updated_at)"
-        " VALUES ('Gulyás', 4, '[]', '', '2026-12-01T10:00:00Z') RETURNING id")
+        "INSERT INTO recipes (household_id, title, servings, steps_json, notes, updated_at)"
+        " VALUES (1, 'Gulyás', 4, '[]', '', '2026-12-01T10:00:00Z') RETURNING id")
 
     client = new_client(pg_url)
     assert client.get("/api/settings/meals").json() == DEFAULT_MEALS

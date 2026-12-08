@@ -33,7 +33,7 @@ Depends on: 1.
 
 ## 3. Households
 
-Status: todo
+Status: done
 
 A migration adds households and puts one on every dish, plan slot, plan history row, meal and team entry, and every query stays within the current household, which the backend resolves in one place.
 

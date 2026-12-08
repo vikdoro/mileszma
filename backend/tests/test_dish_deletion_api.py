@@ -80,8 +80,10 @@ def history(db):
 
 def raw_slot_in_hidden_meal(db, day, dish_id, leftover_entry=False):
     """A slot row whose meal is not in the setting (left behind by a removal made before M1 feature 4)."""
-    sql(db, "INSERT INTO plan_slots (date, meal_id, not_cooking) VALUES (%s, 'brunch', false)", (day,))
-    sql(db, "INSERT INTO plan_entries (date, meal_id, position, leftover, recipe_id) VALUES (%s, 'brunch', 0, %s, %s)",
+    sql(db, "INSERT INTO plan_slots (household_id, date, meal_id, not_cooking) VALUES (1, %s, 'brunch', false)",
+        (day,))
+    sql(db, "INSERT INTO plan_entries (household_id, date, meal_id, position, leftover, recipe_id)"
+            " VALUES (1, %s, 'brunch', 0, %s, %s)",
         (day, leftover_entry, dish_id))
 
 

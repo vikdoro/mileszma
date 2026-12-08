@@ -63,6 +63,8 @@ supabase stop           # stop it
 
 Connection URL: `postgresql://postgres:postgres@127.0.0.1:54322/postgres`. The migrations in `supabase/migrations/` are the only way the schema changes. Every table has row level security on and no policies, so Supabase's own API can read nothing.
 
+The data belongs to households; until sign-in exists the app uses the fixed household 1, which holds everything from before households.
+
 The old `backend/data/app.db` is no longer read; a later feature imports it.
 
 ## Tests

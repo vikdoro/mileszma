@@ -169,7 +169,7 @@ kifli/
         gateway.py         # KifliGateway Protocol + KifliNotConnected
         mapping.py         # map_search_result(raw) / map_product_details(raw) / extract_checkout_url(raw)
         mcp_gateway.py     # real gateway: mcp SDK streamable HTTP + OAuthClientProvider
-      main.py              # create_app(database_url: str, gateway: KifliGateway | None) -> FastAPI, None = Kifli off; module-level `app` for uvicorn
+      main.py              # create_app(database_url: str, gateway: KifliGateway | None, today, current_household: Callable[[Request], int]) -> FastAPI, None = Kifli off; module-level `app` for uvicorn
     tests/                 # pytest; tests/fakes.py holds FakeGateway
   frontend/                # Vite + React 19 + TS, Tailwind v4 (default theme)
     package.json
@@ -203,7 +203,7 @@ class KifliGateway(Protocol):
 
 Methods raise `KifliNotConnected` when there's no valid token, and the API turns that into `409`.
 
-**Database**: Postgres, reached through the env var `DATABASE_URL` (default: the local Supabase database, `postgresql://postgres:postgres@127.0.0.1:54322/postgres`). The migrations in `supabase/migrations/` create and change the schema; the app never does. They list the tables. Normal columns keep it easy to query. JSON (`jsonb`) holds the product copy because that shape belongs to Kifli.
+**Database**: Postgres, reached through the env var `DATABASE_URL` (default: the local Supabase database, `postgresql://postgres:postgres@127.0.0.1:54322/postgres`). The migrations in `supabase/migrations/` create and change the schema; the app never does. They list the tables. Normal columns keep it easy to query. JSON (`jsonb`) holds the product copy because that shape belongs to Kifli. Every dish, meal, team member, plan slot, entry and history row belongs to a household. The backend resolves the current household in one place (`current_household` in `create_app`, the fixed household 1 until accounts exist). Meal and team ids are unique within a household.
 
 **McpKifliGateway**:
 - Uses `mcp.client.streamable_http.streamable_http_client("https://mcp.kifli.hu/mcp", http_client=httpx2.AsyncClient(auth=OAuthClientProvider(...)))`. That's the mcp 2.x API; 1.x had `streamablehttp_client(url, auth=…)`.
